@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\"",
+    "test:e2e": "tsx scripts/run-e2e.ts",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "generate": "prisma generate",

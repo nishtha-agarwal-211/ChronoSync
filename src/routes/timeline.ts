@@ -54,14 +54,19 @@ timelineRouter.get("/branches/:id/timeline", async (req: Request, res: Response)
     where: { branchId },
     orderBy: { lamportTick: "asc" },
     include: {
-      node: { 
-        include: { 
-          guardrail: { 
-            select: { 
-              gatePassed: true 
-            } 
-          } 
-        } 
+      node: {
+        include: {
+          guardrail: {
+            select: {
+              gatePassed: true,
+            },
+          },
+          snapshot: {
+            select: {
+              memoryBlobJson: true,
+            },
+          },
+        },
       },
     },
   });

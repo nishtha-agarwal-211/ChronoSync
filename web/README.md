@@ -44,7 +44,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 6. **Architecture notes & accepted deviations:**
    - **Live updates (SSE vs WebSockets):** Uses Server-Sent Events (`GET /api/branches/:id/events` + `EventSource`) rather than WebSockets to avoid shared server/package changes; switching to WebSockets is a team decision.
    - **Browser cache (IndexedDB vs SQLite WAL):** Uses browser IndexedDB (`src/lib/timelineCache.ts`) rather than bundling SQLite WASM/WAL in Next.js; Postgres remains the backend store.
-   - **Diff persistence schema:** `state_diffs.vector_cosine_distance` is nullable (`Float?`, migration `20261201185600_nullable_state_diff_distance`) so structural diffs and patches persist atomically even when embeddings are `NULL`.
+   - **Diff persistence schema:** `state_diffs.vector_cosine_distance` is nullable (`Float?`, migration `20261201134617_allow_null_diff_distance`) so structural diffs and patches persist atomically even when embeddings are `NULL`.
 
 ## Testing
 
