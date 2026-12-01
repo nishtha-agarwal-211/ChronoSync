@@ -20,9 +20,10 @@ from interceptor.adapters.patches import (
     install_time_patch,
 )
 from interceptor.adapters.vfs import CowVfsOverlay
-from interceptor.config import Mode
+from interceptor.config import Mode, load_config
+from interceptor.controllers.fork_controller import ForkController, ForkResult
 from interceptor.controllers.guardrail_controller import GuardrailController
-from interceptor.controllers.ports import CommitSink, Embedder
+from interceptor.controllers.ports import AgentRuntime, CommitSink, Embedder, ForkClient, StateLoader
 from interceptor.controllers.replay_controller import ReplayController
 from interceptor.controllers.step_controller import StepController
 from interceptor.models.clock import LamportClock
@@ -65,7 +66,7 @@ class ChronoSyncSession:
         agent_id: str,
         workspace_root: str | Path,
         mode: Mode = Mode.RECORD,
-        seed: int = 42,
+        seed: int | None = None,
         contract: ChangeContract | None = None,
         sink: CommitSink | None = None,
         embedder: Embedder | None = None,
@@ -75,14 +76,18 @@ class ChronoSyncSession:
         block_outside_fs: bool = True,
         block_on_vfs_exceed: bool = False,
         patch_http: bool = True,
-        patch_fs_reads: bool = False,
+        patch_fs_reads: bool = True,
         offline: bool = False,
     ) -> None:
         self.branch_id = branch_id
         self.agent_id = agent_id
         self.mode = mode
         self.clock = LamportClock(start=start_tick)
-        self.seed = LockedSeed(seed)
+        if seed is not None:
+            self.seed = LockedSeed(seed)
+        else:
+            env_seed = load_config().locked_seed
+            self.seed = LockedSeed(env_seed) if env_seed is not None else LockedSeed.generate()
         self.contract = contract or ChangeContract()
         self.overlay = CowVfsOverlay(
             root=workspace_root,
@@ -139,9 +144,26 @@ class ChronoSyncSession:
             fn()
         self._uninstallers.clear()
 
-    def langgraph_callback(self, commit_on: str = "node") -> ChronoSyncLangGraphCallback:
+    def step_controller_for_branch(self, branch_id: str) -> StepController:
+        """Create a StepController targeting a forked child branch on the same session."""
+        if branch_id == self.branch_id:
+            return self.step_controller
+        return StepController(
+            branch_id=branch_id,
+            agent_id=self.agent_id,
+            clock=self.clock,
+            sink=self.sink,
+            embedder=self.embedder,
+            io=self.recorder,
+            guardrails=self.guardrails,
+        )
+
+    def langgraph_callback(
+        self, commit_on: str = "node", branch_id: str | None = None
+    ) -> ChronoSyncLangGraphCallback:
+        ctrl = self.step_controller_for_branch(branch_id or self.branch_id)
         return ChronoSyncLangGraphCallback(
-            step_controller=self.step_controller,
+            step_controller=ctrl,
             clock=self.clock,
             seed=self.seed,
             call_log=self.call_log,
@@ -149,9 +171,10 @@ class ChronoSyncSession:
             commit_on=commit_on,
         )
 
-    def crewai_hook(self) -> ChronoSyncCrewAIHook:
+    def crewai_hook(self, branch_id: str | None = None) -> ChronoSyncCrewAIHook:
+        ctrl = self.step_controller_for_branch(branch_id or self.branch_id)
         return ChronoSyncCrewAIHook(
-            step_controller=self.step_controller,
+            step_controller=ctrl,
             clock=self.clock,
             seed=self.seed,
             call_log=self.call_log,
@@ -165,16 +188,58 @@ class ChronoSyncSession:
         state_blob: dict[str, Any],
         token_cost: float = 0.0,
         proposed_code: str | None = None,
+        previous_code: str | None = None,
     ) -> CommitResponse:
-        resp = self.step_controller.handle_event(
-            prompt_input=prompt_input,
-            llm_output=llm_output,
-            state_blob=state_blob,
-            token_cost=token_cost,
-            proposed_code=proposed_code,
+        try:
+            return self.step_controller.handle_event(
+                prompt_input=prompt_input,
+                llm_output=llm_output,
+                state_blob=state_blob,
+                token_cost=token_cost,
+                proposed_code=proposed_code,
+                previous_code=previous_code,
+            )
+        finally:
+            self.overlay.reset_step()
+
+    def fork_and_resume(
+        self,
+        k: int,
+        runtime: AgentRuntime,
+        edited_prompt: str | None = None,
+        edited_state: dict[str, Any] | None = None,
+        fork_client: ForkClient | None = None,
+        state_loader: StateLoader | None = None,
+    ) -> ForkResult:
+        """Fork the active branch at Step K, hydrate K-1, and resume live execution."""
+        client: ForkClient
+        loader: StateLoader
+        if fork_client is not None and state_loader is not None:
+            client, loader = fork_client, state_loader
+        elif isinstance(self.sink, ApiClient):
+            client = fork_client or self.sink
+            loader = state_loader or self.sink
+        else:
+            raise TypeError(
+                "fork_and_resume() requires ApiClient sink or explicit fork_client/state_loader"
+            )
+        self.clock.seek(max(0, k - 1))
+        self.call_log.set_replay_cutoff(k)
+        controller = ForkController(
+            client=client,
+            loader=loader,
+            runtime=runtime,
+            call_log=self.call_log,
         )
-        self.overlay.reset_step()
-        return resp
+        result = controller.fork_and_resume(
+            parent_branch_id=self.branch_id,
+            k=k,
+            locked_seed=self.seed.value,
+            edited_prompt=edited_prompt,
+            edited_state=edited_state,
+        )
+        controller.verify_cached_prefix(k)
+        return result
 
     def to_trace(self) -> Trace:
         if not isinstance(self.sink, InMemoryCommitSink):

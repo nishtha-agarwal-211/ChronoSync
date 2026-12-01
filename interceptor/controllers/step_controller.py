@@ -47,11 +47,12 @@ class StepController:
         state_blob: dict[str, Any],
         token_cost: float = 0.0,
         proposed_code: str | None = None,
+        previous_code: str | None = None,
     ) -> CommitResponse:
         tick = self._clock.tick()
         io_logs = self._io.drain()
         embedding = self._embedder.embed(llm_output)
-        metrics, result = self._guardrails.check(proposed_code)
+        metrics, result = self._guardrails.check(proposed_code, previous_code=previous_code)
 
         step = StepCommit(
             branch_id=self._branch_id,

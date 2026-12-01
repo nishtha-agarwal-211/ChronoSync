@@ -116,10 +116,12 @@ class CrewAIAgentRuntime:
         runner: Callable[[dict[str, Any], ChronoSyncCrewAIHook, int], Any],
         hook_factory: Callable[[str], ChronoSyncCrewAIHook],
         call_log: TrackedLLMCallLog | None = None,
+        clock: LamportClock | None = None,
     ) -> None:
         self._runner = runner
         self._hook_factory = hook_factory
         self._call_log = call_log
+        self._clock = clock
         self._hydrated_state: dict[str, Any] = {}
         self.last_result: Any = None
 
@@ -129,6 +131,8 @@ class CrewAIAgentRuntime:
     def resume(self, branch_id: str, from_tick: int, edited_prompt: str | None) -> Any:
         if self._call_log is not None:
             self._call_log.set_replay_cutoff(from_tick)
+        if self._clock is not None and from_tick >= 1:
+            self._clock.seek(from_tick - 1)
 
         state = dict(self._hydrated_state)
         if edited_prompt is not None:

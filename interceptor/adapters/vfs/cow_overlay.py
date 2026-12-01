@@ -91,7 +91,9 @@ class CowVfsOverlay:
         self._whiteouts: set[Path] = set()
         self._virtual_dirs: set[Path] = {self._root}
         self._created_in_step: set[Path] = set()
+        self._modified_in_step: set[Path] = set()
         self._step_baseline_exists: dict[Path, bool] = {}
+        self._step_baseline_contents: dict[Path, str | None] = {}
         self._lock = RLock()
 
     @property
@@ -158,7 +160,18 @@ class CowVfsOverlay:
 
     def _record_create_attempt(self, p: Path) -> None:
         if p not in self._step_baseline_exists:
-            self._step_baseline_exists[p] = self._exists_unlocked(p)
+            existed = self._exists_unlocked(p)
+            self._step_baseline_exists[p] = existed
+            if existed and p not in self._upper_files and not p.is_file():
+                self._step_baseline_contents[p] = None
+            elif existed:
+                try:
+                    raw = self._upper_files[p] if p in self._upper_files else p.read_bytes()
+                    self._step_baseline_contents[p] = raw.decode("utf-8")
+                except (OSError, UnicodeDecodeError):
+                    self._step_baseline_contents[p] = None
+            else:
+                self._step_baseline_contents[p] = None
         existed_before_step = self._step_baseline_exists[p]
         if not existed_before_step:
             projected_delta = len(self._created_in_step | {p})
@@ -183,6 +196,7 @@ class CowVfsOverlay:
                 self._virtual_dirs.add(parent)
                 parent = parent.parent
             self._upper_files[p] = bytes(data)
+            self._modified_in_step.add(p)
 
     def write_text(
         self, path: str | os.PathLike[str], text: str, encoding: str = "utf-8"
@@ -307,11 +321,28 @@ class CowVfsOverlay:
         with self._lock:
             return len(self._created_in_step)
 
+    def modified_python_files_in_step(self) -> list[tuple[str, str, str | None]]:
+        """Return ``(rel_path, new_code, previous_code)`` for Python files written this step."""
+        with self._lock:
+            entries: list[tuple[str, str, str | None]] = []
+            for p in sorted(self._modified_in_step):
+                if p.suffix != ".py" or p in self._whiteouts or p not in self._upper_files:
+                    continue
+                try:
+                    new_code = self._upper_files[p].decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+                rel = str(p.relative_to(self._root))
+                entries.append((rel, new_code, self._step_baseline_contents.get(p)))
+            return entries
+
     def reset_step(self) -> None:
         """Start tracking a fresh step delta while retaining overlay state."""
         with self._lock:
             self._created_in_step.clear()
+            self._modified_in_step.clear()
             self._step_baseline_exists.clear()
+            self._step_baseline_contents.clear()
 
     def rollback(self) -> None:
         """Discard all speculative writes and deletions in RAM."""
@@ -320,7 +351,9 @@ class CowVfsOverlay:
             self._whiteouts.clear()
             self._virtual_dirs = {self._root}
             self._created_in_step.clear()
+            self._modified_in_step.clear()
             self._step_baseline_exists.clear()
+            self._step_baseline_contents.clear()
 
     def flush_to_disk(self) -> list[Path]:
         """Persist validated overlay writes/deletes to the host filesystem."""
