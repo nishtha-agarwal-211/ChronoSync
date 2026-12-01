@@ -116,7 +116,7 @@ model StateDiff {
   diffId               String   @id @default(uuid()) @map("diff_id")
   leftStateHash        String   @map("left_state_hash") @db.Char(64)
   rightStateHash       String   @map("right_state_hash") @db.Char(64)
-  vectorCosineDistance Float    @map("vector_cosine_distance")
+  vectorCosineDistance Float?   @map("vector_cosine_distance")
   createdAt            DateTime @default(now()) @map("created_at")
 
   left    StateSnapshot @relation("LeftState", fields: [leftStateHash], references: [stateHash])
