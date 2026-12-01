@@ -135,6 +135,11 @@ export default function TimelineDag(props: TimelineDagProps) {
         if (!isMounted) return;
         setTimeline(data);
         setTimelineSource(getTimelineSource(data) ?? "mock");
+        const ticks = data.nodes.map((n) => n.lamport_tick);
+        if (ticks.length > 0) {
+          const minLoadedTick = Math.min(...ticks);
+          setSelectedTick((prev) => (ticks.includes(prev) ? prev : minLoadedTick));
+        }
         const branchList = await getBranches(data);
         if (isMounted) {
           setBranches(branchList);
@@ -401,8 +406,11 @@ export default function TimelineDag(props: TimelineDagProps) {
       setDiffLeftNode(null);
       setDiffRightNode(null);
 
-      const availableTicks = new Set(data.nodes.map((n) => n.lamport_tick));
-      setSelectedTick((prev) => (availableTicks.has(prev) ? prev : 0));
+      const availableTicks = data.nodes.map((n) => n.lamport_tick);
+      const fallbackTick = availableTicks.length > 0 ? Math.min(...availableTicks) : 0;
+      setSelectedTick((prev) =>
+        availableTicks.includes(prev) ? prev : fallbackTick
+      );
 
       const branchList = await getBranches(data);
       const hasBranch = branchList.some((b) => b.branch_id === nextBranchId);

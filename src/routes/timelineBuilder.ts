@@ -22,9 +22,11 @@ export interface TimelineStepInput {
     nodeId: string;
     agentId: string;
     stateHash: string;
+    promptInput?: string;
     llmOutput: string;
     tokenCost: number | { toNumber(): number };
     guardrail?: { gatePassed: boolean } | null;
+    snapshot?: { memoryBlobJson: unknown } | null;
   };
 }
 
@@ -48,6 +50,8 @@ export interface BuiltTimelineEdge {
 export interface BuiltSnapshotEntry {
   state_hash: string;
   llm_output: string;
+  prompt_input?: string;
+  memory_blob_json?: unknown;
 }
 
 function toNumberCost(value: number | { toNumber(): number }): number {
@@ -105,6 +109,12 @@ export function buildSnapshotsByTick(
     snapshots_by_tick[String(step.lamportTick)] = {
       state_hash: step.node.stateHash,
       llm_output: step.node.llmOutput,
+      ...(step.node.promptInput !== undefined
+        ? { prompt_input: step.node.promptInput }
+        : {}),
+      ...(step.node.snapshot?.memoryBlobJson !== undefined
+        ? { memory_blob_json: step.node.snapshot.memoryBlobJson }
+        : {}),
     };
   }
   return snapshots_by_tick;

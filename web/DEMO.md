@@ -15,7 +15,7 @@
 
 ## 1. Timeline Scrubbing, Keyboard Shortcuts & Latency Timing (0:30 – 1:05)
 
-3. Drag the **Timeline scrubber** slider across ticks `0` through `11`, or use **keyboard scrubbing**: `ArrowLeft` / `ArrowRight` move by 1 tick and `Home` / `End` jump to the first / last tick (keys are ignored while typing in inputs or the Monaco editor).
+3. Drag the **Timeline scrubber** slider across ticks (`0` through `11` on the bundled mock/demo fixtures, or `1` through `12` on the seeded PostgreSQL database), or use **keyboard scrubbing**: `ArrowLeft` / `ArrowRight` move by 1 tick and `Home` / `End` jump to the first / last tick (keys are ignored while typing in inputs or the Monaco editor).
 4. On the **Details** tab in the side panel, show the blue node highlight moving along the active branch while `lamport_tick`, `agent_id`, `state_hash`, `token_cost`, `gate_passed`, and `llm_output` update synchronously.
 5. Highlight the **`Scrub: X.X ms`** badge in the toolbar (measured via `performance.now()`, targeting `< 16 ms`).
    - **In-app timings tip:** Drag the timeline scrubber (or press `ArrowLeft`/`ArrowRight`) to update the **`Scrub: X.X ms`** badge in the top toolbar, and click **Compare** (or click two DAG nodes) on the **Diff** tab to update the **`Diff: X.X ms`** badge in the Diff Inspector header.
@@ -52,6 +52,6 @@
 
 - **Live API, branch listing & SSE stream require a running backend and PostgreSQL database**: `GET /api/branches`, `GET /api/branches/:id/timeline`, `GET /api/branches/:id/events`, `POST /api/branches/fork`, and `POST /api/diffs/compare` all query PostgreSQL via Prisma on `localhost:8000`. Without a running database, the UI falls back to IndexedDB or bundled mock data (with real offline RFC 6902 structural diffs), and switching to a newly mocked fork branch cannot load from the server.
 - **Cosine distance requires stored pgvector embeddings and live API**: When offline or when `state_snapshots.embedding_vector` is `NULL` for either compared snapshot, semantic distance is `null` and the Diff Inspector displays `Distance unavailable`.
-- **StateDiff / DiffPatch persistence when embeddings are missing**: `POST /api/diffs/compare` persists `StateDiff` (`vector_cosine_distance: null`) and `DiffPatch` rows atomically (requires migration `20261201185600_nullable_state_diff_distance` applied to PostgreSQL). On the identical-hash fast path (`left_state_hash === right_state_hash`), no row is persisted and `diff_id` is `null`.
+- **StateDiff / DiffPatch persistence when embeddings are missing**: `POST /api/diffs/compare` persists `StateDiff` (`vector_cosine_distance: null`) and `DiffPatch` rows atomically (via migration `20261201134617_allow_null_diff_distance` in PostgreSQL). On the client-side identical-hash fast path (`left_state_hash === right_state_hash`), `compareStates()` short-circuits before calling the API and returns `diff_id: null` (direct `POST /api/diffs/compare` calls persist and return a `diff_id`).
 - **Live updates use SSE rather than WebSockets**, and **browser caching uses IndexedDB rather than SQLite WAL** (see `web/README.md`).
 - **Fork execution replay**: `POST /api/branches/fork` performs copy-on-write step mapping in PostgreSQL; re-running an agent from the forked step requires the Python interceptor runtime alongside the database.

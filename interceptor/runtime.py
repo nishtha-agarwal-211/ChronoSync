@@ -224,6 +224,7 @@ class ChronoSyncSession:
                 "fork_and_resume() requires ApiClient sink or explicit fork_client/state_loader"
             )
         self.clock.seek(max(0, k - 1))
+        self.call_log.reset()
         self.call_log.set_replay_cutoff(k)
         controller = ForkController(
             client=client,

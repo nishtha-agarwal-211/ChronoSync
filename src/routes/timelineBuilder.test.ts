@@ -175,3 +175,29 @@ test("empty steps produce empty arrays and empty snapshots object", () => {
   assert.deepEqual(edges, []);
   assert.deepEqual(snapshots, {});
 });
+
+test("buildSnapshotsByTick includes prompt_input and memory_blob_json when present", () => {
+  const snapshots = buildSnapshotsByTick([
+    {
+      branchId: "main",
+      lamportTick: 2,
+      isCachedCow: false,
+      node: {
+        nodeId: "n2",
+        agentId: "a",
+        stateHash: "h2",
+        promptInput: "fix bug",
+        llmOutput: "patched",
+        tokenCost: 0.01,
+        snapshot: { memoryBlobJson: { step: 2, fixed: true } },
+      },
+    },
+  ]);
+
+  assert.deepEqual(snapshots["2"], {
+    state_hash: "h2",
+    llm_output: "patched",
+    prompt_input: "fix bug",
+    memory_blob_json: { step: 2, fixed: true },
+  });
+});
