@@ -26,6 +26,8 @@ export interface TimelineEdge {
 export interface TimelineSnapshot {
   state_hash: string;
   llm_output: string;
+  memory_blob_json?: unknown;
+  prompt_input?: string;
 }
 
 export interface TimelineResponse {
@@ -40,4 +42,3 @@ export type Node = TimelineNode;
 export type Edge = TimelineEdge;
 export type Snapshot = TimelineSnapshot;
 export type SnapshotsByTick = Record<string | number, TimelineSnapshot>;
-

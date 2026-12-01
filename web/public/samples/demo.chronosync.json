@@ -188,67 +188,99 @@
   "snapshots_by_tick": {
     "0": {
       "state_hash": "d0a1f3c900000000000000000000000000000000000000000000000000000000",
-      "llm_output": "{\"step\":0,\"branch\":\"main\",\"action\":\"init_workspace\",\"status\":\"ok\"}"
+      "prompt_input": "Initialize workspace",
+      "llm_output": "{\"step\":0,\"branch\":\"main\",\"action\":\"init_workspace\",\"status\":\"ok\"}",
+      "memory_blob_json": { "step": 0, "branch": "main", "action": "init_workspace", "status": "ok" }
     },
     "1": {
       "state_hash": "d1b2e4d000000000000000000000000000000000000000000000000000000001",
-      "llm_output": "{\"step\":1,\"branch\":\"main\",\"action\":\"parse_spec\",\"files_indexed\":14}"
+      "prompt_input": "Parse specifications",
+      "llm_output": "{\"step\":1,\"branch\":\"main\",\"action\":\"parse_spec\",\"files_indexed\":14}",
+      "memory_blob_json": { "step": 1, "branch": "main", "action": "parse_spec", "files_indexed": 14 }
     },
     "2": {
       "state_hash": "d2c3d5e100000000000000000000000000000000000000000000000000000002",
-      "llm_output": "{\"step\":2,\"branch\":\"main\",\"action\":\"scan_symbols\",\"symbols\":128}"
+      "prompt_input": "Scan symbols",
+      "llm_output": "{\"step\":2,\"branch\":\"main\",\"action\":\"scan_symbols\",\"symbols\":128}",
+      "memory_blob_json": { "step": 2, "branch": "main", "action": "scan_symbols", "symbols": 128 }
     },
     "3": {
       "state_hash": "d3d4c6f200000000000000000000000000000000000000000000000000000003",
-      "llm_output": "{\"step\":3,\"branch\":\"main\",\"action\":\"build_ast_graph\",\"nodes\":42}"
+      "prompt_input": "Build AST graph",
+      "llm_output": "{\"step\":3,\"branch\":\"main\",\"action\":\"build_ast_graph\",\"nodes\":42}",
+      "memory_blob_json": { "step": 3, "branch": "main", "action": "build_ast_graph", "nodes": 42 }
     },
     "4": {
       "state_hash": "d4e5b7a300000000000000000000000000000000000000000000000000000004",
-      "llm_output": "{\"step\":4,\"branch\":\"main\",\"action\":\"prepare_patch\",\"target\":\"router.ts\"}"
+      "prompt_input": "Prepare patch for router.ts",
+      "llm_output": "{\"step\":4,\"branch\":\"main\",\"action\":\"prepare_patch\",\"target\":\"router.ts\"}",
+      "memory_blob_json": { "step": 4, "branch": "main", "action": "prepare_patch", "target": "router.ts" }
     },
     "5": {
       "state_hash": "d5f6a8b400000000000000000000000000000000000000000000000000000005",
-      "llm_output": "{\"step\":5,\"branch\":\"main\",\"action\":\"checkpoint\",\"ready_to_fork\":true}"
+      "prompt_input": "Create checkpoint before branching",
+      "llm_output": "{\"step\":5,\"branch\":\"main\",\"action\":\"checkpoint\",\"ready_to_fork\":true}",
+      "memory_blob_json": { "step": 5, "branch": "main", "action": "checkpoint", "ready_to_fork": true }
     },
     "6": {
       "state_hash": "d60799c500000000000000000000000000000000000000000000000000000006",
-      "llm_output": "{\"step\":6,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"files_delta\":4}"
+      "prompt_input": "Apply aggressive rewrite strategy",
+      "llm_output": "{\"step\":6,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"files_delta\":4}",
+      "memory_blob_json": { "step": 6, "branch": "main", "strategy": "aggressive_rewrite", "files_delta": 4 }
     },
     "7": {
       "state_hash": "d7188ad600000000000000000000000000000000000000000000000000000007",
-      "llm_output": "{\"step\":7,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"loc_delta\":210}"
+      "prompt_input": "Expand rewrite across modules",
+      "llm_output": "{\"step\":7,\"branch\":\"main\",\"strategy\":\"aggressive_rewrite\",\"loc_delta\":210}",
+      "memory_blob_json": { "step": 7, "branch": "main", "strategy": "aggressive_rewrite", "loc_delta": 210 }
     },
     "8": {
       "state_hash": "d8297be700000000000000000000000000000000000000000000000000000008",
-      "llm_output": "AST guardrail failed: file delta exceeded safety threshold (6 > 3)"
+      "prompt_input": "Verify AST guardrail",
+      "llm_output": "AST guardrail failed: file delta exceeded safety threshold (6 > 3)",
+      "memory_blob_json": { "step": 8, "branch": "main", "strategy": "aggressive_rewrite", "files_delta": 6, "max_allowed_files": 3, "gate_passed": false }
     },
     "9": {
       "state_hash": "d93a6cf800000000000000000000000000000000000000000000000000000009",
-      "llm_output": "{\"step\":9,\"branch\":\"main\",\"action\":\"rollback_recovery\",\"status\":\"recovered\"}"
+      "prompt_input": "Recover from rollback",
+      "llm_output": "{\"step\":9,\"branch\":\"main\",\"action\":\"rollback_recovery\",\"status\":\"recovered\"}",
+      "memory_blob_json": { "step": 9, "branch": "main", "action": "rollback_recovery", "status": "recovered" }
     },
     "10": {
       "state_hash": "da4b5d090000000000000000000000000000000000000000000000000000000a",
-      "llm_output": "{\"step\":10,\"branch\":\"main\",\"action\":\"run_tests\",\"passed\":18}"
+      "prompt_input": "Run unit test suites",
+      "llm_output": "{\"step\":10,\"branch\":\"main\",\"action\":\"run_tests\",\"passed\":18}",
+      "memory_blob_json": { "step": 10, "branch": "main", "action": "run_tests", "passed": 18 }
     },
     "11": {
       "state_hash": "db5c4e1a0000000000000000000000000000000000000000000000000000000b",
-      "llm_output": "{\"step\":11,\"branch\":\"main\",\"action\":\"finalize_build\",\"status\":\"complete\"}"
+      "prompt_input": "Finalize build assets",
+      "llm_output": "{\"step\":11,\"branch\":\"main\",\"action\":\"finalize_build\",\"status\":\"complete\"}",
+      "memory_blob_json": { "step": 11, "branch": "main", "action": "finalize_build", "status": "complete" }
     },
     "fork-1-6": {
       "state_hash": "f66d3f2b00000000000000000000000000000000000000000000000000000006",
-      "llm_output": "{\"step\":6,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"files_delta\":1}"
+      "prompt_input": "Refactor with scoped patch without creating new files",
+      "llm_output": "{\"step\":6,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"files_delta\":1}",
+      "memory_blob_json": { "step": 6, "branch": "fork-1", "strategy": "scoped_patch", "files_delta": 1 }
     },
     "fork-1-7": {
       "state_hash": "f77e203c00000000000000000000000000000000000000000000000000000007",
-      "llm_output": "{\"step\":7,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"loc_delta\":28}"
+      "prompt_input": "Keep LOC delta minimal in fork-1",
+      "llm_output": "{\"step\":7,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"loc_delta\":28}",
+      "memory_blob_json": { "step": 7, "branch": "fork-1", "strategy": "scoped_patch", "loc_delta": 28 }
     },
     "fork-1-8": {
       "state_hash": "f88f114d00000000000000000000000000000000000000000000000000000008",
-      "llm_output": "{\"step\":8,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"guardrail\":\"passed\"}"
+      "prompt_input": "Validate fork-1 against AST guardrail",
+      "llm_output": "{\"step\":8,\"branch\":\"fork-1\",\"strategy\":\"scoped_patch\",\"guardrail\":\"passed\"}",
+      "memory_blob_json": { "step": 8, "branch": "fork-1", "strategy": "scoped_patch", "guardrail": "passed", "gate_passed": true }
     },
     "fork-1-9": {
       "state_hash": "f990025e00000000000000000000000000000000000000000000000000000009",
-      "llm_output": "{\"step\":9,\"branch\":\"fork-1\",\"action\":\"verify_fork\",\"tests_passed\":22}"
+      "prompt_input": "Verify fork-1 tests",
+      "llm_output": "{\"step\":9,\"branch\":\"fork-1\",\"action\":\"verify_fork\",\"tests_passed\":22}",
+      "memory_blob_json": { "step": 9, "branch": "fork-1", "action": "verify_fork", "tests_passed": 22 }
     }
   }
 }

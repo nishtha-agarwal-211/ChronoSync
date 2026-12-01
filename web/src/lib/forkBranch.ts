@@ -1,11 +1,11 @@
-import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export interface ForkBranchRequest {
   parent_branch_id: string;
-  new_branch_name: string;
+  new_branch_name?: string;
   fork_lamport_tick: number;
-  edited_prompt: string;
   locked_prng_seed?: number | string;
+  edited_prompt?: string;
   edited_state?: Record<string, unknown>;
 }
 
@@ -35,7 +35,7 @@ function buildMockForkResponse(
   fallbackReason?: string
 ): ForkBranchResponse {
   return {
-    new_branch_id: body.new_branch_name || `branch-${Date.now()}`,
+    new_branch_id: body.new_branch_name?.trim() || `branch-${Date.now()}`,
     cached_steps_copied: body.fork_lamport_tick,
     replay_token_cost: 0.0,
     source: "mock",
@@ -46,6 +46,10 @@ function buildMockForkResponse(
 export async function forkBranch(
   body: ForkBranchRequest
 ): Promise<ForkBranchResponse> {
+  if (body.edited_prompt === undefined && body.edited_state === undefined) {
+    throw new Error("A fork requires either edited_prompt or edited_state.");
+  }
+
   if (typeof window === "undefined") {
     return buildMockForkResponse(body, "SSR environment");
   }
@@ -54,11 +58,13 @@ export async function forkBranch(
     parent_branch_id: body.parent_branch_id || "main",
     fork_lamport_tick: body.fork_lamport_tick,
     locked_prng_seed: body.locked_prng_seed ?? 1337,
-    edited_prompt: body.edited_prompt,
   };
 
   if (body.new_branch_name && body.new_branch_name.trim().length > 0) {
     payload.new_branch_name = body.new_branch_name.trim();
+  }
+  if (body.edited_prompt !== undefined) {
+    payload.edited_prompt = body.edited_prompt;
   }
   if (body.edited_state !== undefined) {
     payload.edited_state = body.edited_state;

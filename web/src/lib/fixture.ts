@@ -1,7 +1,37 @@
-import { TimelineResponse } from "@/types/timeline";
+import { TimelineResponse } from "../types/timeline";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidNode(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  return (
+    typeof value.node_id === "string" &&
+    value.node_id.length > 0 &&
+    typeof value.branch_id === "string" &&
+    typeof value.lamport_tick === "number" &&
+    Number.isFinite(value.lamport_tick) &&
+    typeof value.state_hash === "string"
+  );
+}
+
+function isValidEdge(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.source === "string" &&
+    typeof value.target === "string"
+  );
+}
+
+function isValidSnapshotEntry(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  return (
+    typeof value.state_hash === "string" &&
+    (typeof value.llm_output === "string" ||
+      value.memory_blob_json !== undefined)
+  );
 }
 
 export function getExportFilename(
@@ -61,16 +91,23 @@ export async function importTimelineFile(
   }
 
   const invalidFields: string[] = [];
-  if (!isPlainObject(parsed.branch_info)) {
+  if (
+    !isPlainObject(parsed.branch_info) ||
+    typeof parsed.branch_info.branch_id !== "string" ||
+    parsed.branch_info.branch_id.length === 0
+  ) {
     invalidFields.push("branch_info");
   }
-  if (!Array.isArray(parsed.nodes)) {
+  if (!Array.isArray(parsed.nodes) || !parsed.nodes.every(isValidNode)) {
     invalidFields.push("nodes");
   }
-  if (!Array.isArray(parsed.edges)) {
+  if (!Array.isArray(parsed.edges) || !parsed.edges.every(isValidEdge)) {
     invalidFields.push("edges");
   }
-  if (!isPlainObject(parsed.snapshots_by_tick)) {
+  if (
+    !isPlainObject(parsed.snapshots_by_tick) ||
+    !Object.values(parsed.snapshots_by_tick).every(isValidSnapshotEntry)
+  ) {
     invalidFields.push("snapshots_by_tick");
   }
 

@@ -12,6 +12,7 @@ export function subscribeToTimeline(
     return () => {};
   }
 
+  let closed = false;
   let source: EventSource;
   try {
     source = new EventSource(
@@ -23,10 +24,13 @@ export function subscribeToTimeline(
   }
 
   source.onopen = () => {
-    onStatusChange?.(true);
+    if (!closed) {
+      onStatusChange?.(true);
+    }
   };
 
   source.addEventListener("timeline-updated", (event) => {
+    if (closed) return;
     try {
       const msg = event as MessageEvent<string>;
       const payload =
@@ -40,10 +44,13 @@ export function subscribeToTimeline(
   });
 
   source.onerror = () => {
-    onStatusChange?.(false);
+    if (!closed) {
+      onStatusChange?.(false);
+    }
   };
 
   return () => {
+    closed = true;
     onStatusChange?.(false);
     try {
       source.close();

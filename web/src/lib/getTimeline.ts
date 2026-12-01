@@ -45,8 +45,13 @@ function getMockBranchTimeline(branchId: string): TimelineResponse | null {
   );
   const firstTick = Math.min(...branchNodes.map((n) => n.lamport_tick));
   const snapshots: TimelineResponse["snapshots_by_tick"] = {};
+  const allSnapshots = Object.values(mock.snapshots_by_tick ?? {});
   for (const node of branchNodes) {
+    const snapByHash = allSnapshots.find(
+      (s) => s?.state_hash === node.state_hash
+    );
     const snap =
+      snapByHash ??
       mock.snapshots_by_tick[String(node.lamport_tick)] ??
       mock.snapshots_by_tick[node.lamport_tick];
     if (snap) {

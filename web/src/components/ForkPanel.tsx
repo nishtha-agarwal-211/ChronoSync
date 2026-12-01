@@ -3,8 +3,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Editor from "@monaco-editor/react";
 import { TimelineNode, TimelineSnapshot } from "@/types/timeline";
-import { forkBranch, ForkBranchRequest, ForkBranchResponse } from "@/lib/forkBranch";
-import mockTimeline from "@/mocks/timeline.json";
+import {
+  forkBranch,
+  ForkBranchRequest,
+  ForkBranchResponse,
+} from "@/lib/forkBranch";
 
 export interface ForkPanelProps {
   node?: TimelineNode | null;
@@ -13,6 +16,10 @@ export interface ForkPanelProps {
   selectedTick?: number;
   locked_prng_seed?: number | string;
   onForked?: (newBranchId: string) => void;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export default function ForkPanel({
@@ -26,66 +33,77 @@ export default function ForkPanel({
   const tick = node?.lamport_tick ?? selectedTick ?? 0;
   const agentId = node?.agent_id ?? "";
 
-  const initialPrompt = useMemo(() => {
-    if (snapshot?.llm_output !== undefined) {
-      return typeof snapshot.llm_output === "string"
-        ? snapshot.llm_output
-        : JSON.stringify(snapshot.llm_output, null, 2);
-    }
-
+  const resolvedSnapshot = useMemo(() => {
+    if (snapshot) return snapshot;
     if (snapshots_by_tick) {
-      const snap = snapshots_by_tick[tick] ?? snapshots_by_tick[String(tick)];
-      if (snap?.llm_output !== undefined) {
-        return typeof snap.llm_output === "string"
-          ? snap.llm_output
-          : JSON.stringify(snap.llm_output, null, 2);
-      }
+      return snapshots_by_tick[tick] ?? snapshots_by_tick[String(tick)];
     }
+    return undefined;
+  }, [snapshot, snapshots_by_tick, tick]);
 
-    const mockSnapshots = mockTimeline.snapshots_by_tick as Record<string, TimelineSnapshot>;
-    if (mockSnapshots) {
-      const snap = mockSnapshots[String(tick)] ?? mockSnapshots[tick];
-      if (snap?.llm_output !== undefined) {
-        return typeof snap.llm_output === "string"
-          ? snap.llm_output
-          : JSON.stringify(snap.llm_output, null, 2);
-      }
+  const initialPrompt = useMemo(() => {
+    if (typeof resolvedSnapshot?.prompt_input === "string") {
+      return resolvedSnapshot.prompt_input;
     }
-
-    if ((node as any)?.llm_output !== undefined) {
-      const output = (node as any).llm_output;
-      return typeof output === "string"
-        ? output
-        : JSON.stringify(output, null, 2);
-    }
-
     return "";
-  }, [node, snapshot, snapshots_by_tick, tick]);
+  }, [resolvedSnapshot]);
 
+  const initialStateJson = useMemo(() => {
+    if (resolvedSnapshot?.memory_blob_json !== undefined) {
+      try {
+        return JSON.stringify(resolvedSnapshot.memory_blob_json, null, 2);
+      } catch {
+        return "{}";
+      }
+    }
+    return "{}";
+  }, [resolvedSnapshot]);
+
+  const [editMode, setEditMode] = useState<"prompt" | "state">("prompt");
   const [editedPrompt, setEditedPrompt] = useState<string>(initialPrompt);
+  const [editedStateJson, setEditedStateJson] =
+    useState<string>(initialStateJson);
   const [branchName, setBranchName] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [forkResponse, setForkResponse] = useState<ForkBranchResponse | null>(null);
+  const [forkResponse, setForkResponse] =
+    useState<ForkBranchResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setEditedPrompt(initialPrompt);
+    setEditedStateJson(initialStateJson);
     setForkResponse(null);
     setError(null);
-  }, [initialPrompt]);
+  }, [initialPrompt, initialStateJson]);
 
   const handleFork = async () => {
-    setIsLoading(true);
     setError(null);
 
     const body: ForkBranchRequest = {
       parent_branch_id: node?.branch_id ?? "main",
       new_branch_name: branchName,
       fork_lamport_tick: tick,
-      edited_prompt: editedPrompt,
       locked_prng_seed: locked_prng_seed ?? 1337,
     };
 
+    if (editMode === "prompt") {
+      body.edited_prompt = editedPrompt;
+    } else {
+      let parsedState: unknown;
+      try {
+        parsedState = JSON.parse(editedStateJson);
+      } catch {
+        setError("Edited state must be valid JSON.");
+        return;
+      }
+      if (!isPlainObject(parsedState)) {
+        setError("Edited state must be a JSON object.");
+        return;
+      }
+      body.edited_state = parsedState;
+    }
+
+    setIsLoading(true);
     try {
       const res = await forkBranch(body);
       if (!res || typeof res.new_branch_id !== "string") {
@@ -143,11 +161,75 @@ export default function ForkPanel({
         </div>
       </div>
 
+      <div
+        role="group"
+        aria-label="Fork edit target"
+        style={{ display: "flex", gap: 6 }}
+      >
+        <button
+          type="button"
+          data-testid="fork-mode-prompt"
+          aria-label="Edit prompt"
+          aria-pressed={editMode === "prompt"}
+          onClick={() => {
+            setEditMode("prompt");
+            setError(null);
+          }}
+          style={{
+            flex: 1,
+            padding: "6px 10px",
+            borderRadius: "6px",
+            border:
+              editMode === "prompt"
+                ? "1px solid #2563eb"
+                : "1px solid #cbd5e1",
+            backgroundColor: editMode === "prompt" ? "#eff6ff" : "#ffffff",
+            color: editMode === "prompt" ? "#1d4ed8" : "#334155",
+            fontSize: "12px",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Edit Prompt
+        </button>
+        <button
+          type="button"
+          data-testid="fork-mode-state"
+          aria-label="Edit state JSON"
+          aria-pressed={editMode === "state"}
+          onClick={() => {
+            setEditMode("state");
+            setError(null);
+          }}
+          style={{
+            flex: 1,
+            padding: "6px 10px",
+            borderRadius: "6px",
+            border:
+              editMode === "state"
+                ? "1px solid #2563eb"
+                : "1px solid #cbd5e1",
+            backgroundColor: editMode === "state" ? "#eff6ff" : "#ffffff",
+            color: editMode === "state" ? "#1d4ed8" : "#334155",
+            fontSize: "12px",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Edit State (JSON)
+        </button>
+      </div>
+
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <strong style={{ fontSize: "13px", color: "#475569" }}>
-          llm_output (JSON):
+          {editMode === "prompt"
+            ? "Prompt (edited_prompt):"
+            : "State Blob (edited_state):"}
         </strong>
         <div
+          data-testid={
+            editMode === "prompt" ? "fork-prompt-editor" : "fork-state-editor"
+          }
           style={{
             border: "1px solid #cbd5e1",
             borderRadius: "6px",
@@ -156,9 +238,12 @@ export default function ForkPanel({
         >
           <Editor
             height="180px"
-            language="json"
-            value={editedPrompt}
-            onChange={(value) => setEditedPrompt(value ?? "")}
+            language={editMode === "prompt" ? "markdown" : "json"}
+            value={editMode === "prompt" ? editedPrompt : editedStateJson}
+            onChange={(value) => {
+              if (editMode === "prompt") setEditedPrompt(value ?? "");
+              else setEditedStateJson(value ?? "");
+            }}
             options={{
               minimap: { enabled: false },
               lineNumbers: "on",
@@ -242,7 +327,8 @@ export default function ForkPanel({
               fontWeight: 600,
             }}
           >
-            Source: {forkResponse.source === "api" ? "Live API" : "Mock fallback"}
+            Source:{" "}
+            {forkResponse.source === "api" ? "Live API" : "Mock fallback"}
             {forkResponse.source === "mock" && forkResponse.fallback_reason
               ? ` (${forkResponse.fallback_reason})`
               : ""}
@@ -252,6 +338,7 @@ export default function ForkPanel({
 
       {error && (
         <div
+          role="alert"
           data-testid="fork-error"
           style={{
             fontSize: "13px",

@@ -29,17 +29,17 @@
 
 ## 3. Forking from a Step & Branch Switching (1:40 – 2:20)
 
-9. Switch to the **Fork** tab in the side panel, select a step (e.g. `T5` or `T6`), edit the JSON in the **Fork Panel** Monaco editor, enter a branch name, and click **Fork from this step**.
+9. Switch to the **Fork** tab in the side panel, select a step (e.g. `T5` or `T6`), choose **Edit Prompt** (`edited_prompt`) or **Edit State (JSON)** (`edited_state`), enter a branch name, and click **Fork from this step**.
 10. Show the response summary (`steps cached, cost $...`) and the **Source** line (`Live API` when backed by `POST /api/branches/fork`, or `Mock fallback` with reason when offline). When backed by the database, the branch selector automatically switches to and loads the new branch (when offline, the UI stays on the current branch and displays a clear error banner).
 
 ## 4. Click-to-Compare Diff Inspector & Drift Gauge (2:20 – 3:05)
 
 11. Click one DAG node to set **LEFT** (shows the `LEFT` badge on the node and in the toolbar), then click a second DAG node to set **RIGHT** (clicking a third node starts over).
 12. Switch to the **Diff** tab to inspect the **Diff Inspector** (the Left/Right tick dropdowns remain available as a fallback):
-    - Side-by-side Monaco `DiffEditor` output (notice the distinct outputs when comparing `main` vs `fork-1`).
-    - Ordered RFC 6902 patch list (`add`, `remove`, `replace`).
-    - **`Diff: X.X ms`** timing badge (targeting `< 50 ms`) and **`Live API`** / **`Mock data`** source badge.
-    - **Semantic Drift** gauge (`0.00`–`1.00`, or `Distance unavailable` when the backend has no embeddings stored).
+    - Side-by-side Monaco `DiffEditor` output comparing `memory_blob_json` state snapshots (notice the distinct state diffs when comparing `main` vs `fork-1`).
+    - Ordered RFC 6902 patch list (`add`, `remove`, `replace`) — computed on the backend via `POST /api/diffs/compare` when online, or computed locally from the loaded snapshots' `memory_blob_json` when offline.
+    - **`Diff: X.X ms`** timing badge (targeting `< 50 ms`) and **`Live API`** / **`Offline`** source badge.
+    - **Semantic Drift** gauge (`0.00`–`1.00`, or `Distance unavailable` when offline or when embeddings are missing).
 
 ## 5. Load Demo, Offline Export & Import (3:05 – 3:45)
 
@@ -50,7 +50,8 @@
 
 ## Known Limitations
 
-- **Live API, branch listing & SSE stream require a running backend and PostgreSQL database**: `GET /api/branches`, `GET /api/branches/:id/timeline`, `GET /api/branches/:id/events`, `POST /api/branches/fork`, and `POST /api/diffs/compare` all query PostgreSQL via Prisma on `localhost:8000`. Without a running database, the UI falls back to IndexedDB or bundled mock data, and switching to a newly mocked fork branch cannot load from the server.
-- **Cosine distance requires stored pgvector embeddings**: If `state_snapshots.embedding_vector` is `NULL` for either compared snapshot (or `pgvector` is unavailable), `POST /api/diffs/compare` returns `vector_cosine_distance: null` and the Diff Inspector displays `Distance unavailable` instead of a numeric gauge value.
-- **StateDiff / DiffPatch persistence depends on distance and DB availability**: Rows are only written to `state_diffs` and `diff_patches` when `vector_cosine_distance` is non-null (`state_diffs.vector_cosine_distance` is non-nullable) and the database transaction succeeds.
+- **Live API, branch listing & SSE stream require a running backend and PostgreSQL database**: `GET /api/branches`, `GET /api/branches/:id/timeline`, `GET /api/branches/:id/events`, `POST /api/branches/fork`, and `POST /api/diffs/compare` all query PostgreSQL via Prisma on `localhost:8000`. Without a running database, the UI falls back to IndexedDB or bundled mock data (with real offline RFC 6902 structural diffs), and switching to a newly mocked fork branch cannot load from the server.
+- **Cosine distance requires stored pgvector embeddings and live API**: When offline or when `state_snapshots.embedding_vector` is `NULL` for either compared snapshot, semantic distance is `null` and the Diff Inspector displays `Distance unavailable`.
+- **StateDiff / DiffPatch persistence when embeddings are missing**: `POST /api/diffs/compare` persists `StateDiff` (`vector_cosine_distance: null`) and `DiffPatch` rows atomically (requires migration `20261201185600_nullable_state_diff_distance` applied to PostgreSQL). On the identical-hash fast path (`left_state_hash === right_state_hash`), no row is persisted and `diff_id` is `null`.
+- **Live updates use SSE rather than WebSockets**, and **browser caching uses IndexedDB rather than SQLite WAL** (see `web/README.md`).
 - **Fork execution replay**: `POST /api/branches/fork` performs copy-on-write step mapping in PostgreSQL; re-running an agent from the forked step requires the Python interceptor runtime alongside the database.

@@ -248,51 +248,195 @@
   "snapshots_by_tick": {
     "0": {
       "state_hash": "a1f3c9",
-      "llm_output": "Initialized project environment"
+      "prompt_input": "Initialize ChronoSync workspace and environment",
+      "llm_output": "Initialized project environment",
+      "memory_blob_json": {
+        "step": 0,
+        "branch": "main",
+        "phase": "init",
+        "files": ["package.json", "tsconfig.json"],
+        "guardrail": { "files_created_delta": 0, "gate_passed": true }
+      }
     },
     "1": {
       "state_hash": "b2e4d0",
-      "llm_output": "Parsed project specifications and context"
+      "prompt_input": "Parse project specifications and context",
+      "llm_output": "Parsed project specifications and context",
+      "memory_blob_json": {
+        "step": 1,
+        "branch": "main",
+        "phase": "parse",
+        "files": ["package.json", "tsconfig.json", "README.md"],
+        "specs_parsed": 4
+      }
     },
     "2": {
       "state_hash": "c3d5e1",
-      "llm_output": "Scanned file hierarchy and indexed symbols"
+      "prompt_input": "Scan file hierarchy and index symbols",
+      "llm_output": "Scanned file hierarchy and indexed symbols",
+      "memory_blob_json": {
+        "step": 2,
+        "branch": "main",
+        "phase": "index",
+        "symbols_indexed": 128,
+        "files": ["src/server.ts", "src/routes/timeline.ts"]
+      }
     },
     "3": {
       "state_hash": "d4c6f2",
-      "llm_output": "Generated preliminary AST dependency graph"
+      "prompt_input": "Generate preliminary AST dependency graph",
+      "llm_output": "Generated preliminary AST dependency graph",
+      "memory_blob_json": {
+        "step": 3,
+        "branch": "main",
+        "phase": "ast_graph",
+        "ast_nodes": 42,
+        "edges": 38
+      }
     },
     "4": {
       "state_hash": "e5b7a3",
-      "llm_output": "Applied AST transformation patches"
+      "prompt_input": "Apply AST transformation patches",
+      "llm_output": "Applied AST transformation patches",
+      "memory_blob_json": {
+        "step": 4,
+        "branch": "main",
+        "phase": "transform",
+        "patches_applied": 3,
+        "target": "src/routes/timeline.ts"
+      }
     },
     "5": {
       "state_hash": "f6a8b4",
-      "llm_output": "Checkpoint before branching execution paths"
+      "prompt_input": "Create checkpoint before branching execution paths",
+      "llm_output": "Checkpoint before branching execution paths",
+      "memory_blob_json": {
+        "step": 5,
+        "branch": "main",
+        "phase": "checkpoint",
+        "ready_to_fork": true,
+        "strategy": "baseline"
+      }
     },
     "6": {
       "state_hash": "0799c5",
-      "llm_output": "Executing primary optimization strategy"
+      "prompt_input": "Execute primary optimization strategy",
+      "llm_output": "Executing primary optimization strategy",
+      "memory_blob_json": {
+        "step": 6,
+        "branch": "main",
+        "strategy": "aggressive_rewrite",
+        "files_created_delta": 2,
+        "net_loc_delta": 94
+      }
     },
     "7": {
       "state_hash": "188ad6",
-      "llm_output": "Refactoring module imports and interfaces"
+      "prompt_input": "Refactor module imports and interfaces",
+      "llm_output": "Refactoring module imports and interfaces",
+      "memory_blob_json": {
+        "step": 7,
+        "branch": "main",
+        "strategy": "aggressive_rewrite",
+        "files_created_delta": 4,
+        "net_loc_delta": 180
+      }
     },
     "8": {
       "state_hash": "297be7",
-      "llm_output": "AST guardrail failed: file delta exceeded safety threshold"
+      "prompt_input": "Validate AST safety thresholds before write",
+      "llm_output": "AST guardrail failed: file delta exceeded safety threshold",
+      "memory_blob_json": {
+        "step": 8,
+        "branch": "main",
+        "strategy": "aggressive_rewrite",
+        "files_created_delta": 6,
+        "max_allowed_files": 3,
+        "gate_passed": false
+      }
     },
     "9": {
       "state_hash": "3a6cf8",
-      "llm_output": "Recovered from rollback, continuing compilation"
+      "prompt_input": "Recover from rollback and continue compilation",
+      "llm_output": "Recovered from rollback, continuing compilation",
+      "memory_blob_json": {
+        "step": 9,
+        "branch": "main",
+        "phase": "recovery",
+        "rollback_applied": true,
+        "gate_passed": true
+      }
     },
     "10": {
       "state_hash": "4b5d09",
-      "llm_output": "Validated test coverage across unit suites"
+      "prompt_input": "Validate test coverage across unit suites",
+      "llm_output": "Validated test coverage across unit suites",
+      "memory_blob_json": {
+        "step": 10,
+        "branch": "main",
+        "phase": "test",
+        "tests_passed": 18
+      }
     },
     "11": {
       "state_hash": "5c4e1a",
-      "llm_output": "Final build verified and assets finalized"
+      "prompt_input": "Verify final build and finalize assets",
+      "llm_output": "Final build verified and assets finalized",
+      "memory_blob_json": {
+        "step": 11,
+        "branch": "main",
+        "phase": "complete",
+        "build_ok": true
+      }
+    },
+    "fork-1-6": {
+      "state_hash": "6d3f2b",
+      "prompt_input": "Use scoped patch without creating new files",
+      "llm_output": "Executing scoped patch strategy on fork-1",
+      "memory_blob_json": {
+        "step": 6,
+        "branch": "fork-1",
+        "strategy": "scoped_patch",
+        "files_created_delta": 0,
+        "net_loc_delta": 18
+      }
+    },
+    "fork-1-7": {
+      "state_hash": "7e203c",
+      "prompt_input": "Update interfaces in place on fork-1",
+      "llm_output": "Updated interfaces without extra files",
+      "memory_blob_json": {
+        "step": 7,
+        "branch": "fork-1",
+        "strategy": "scoped_patch",
+        "files_created_delta": 0,
+        "net_loc_delta": 32
+      }
+    },
+    "fork-1-8": {
+      "state_hash": "8f114d",
+      "prompt_input": "Verify AST guardrail passes on fork-1",
+      "llm_output": "AST guardrail passed on fork-1",
+      "memory_blob_json": {
+        "step": 8,
+        "branch": "fork-1",
+        "strategy": "scoped_patch",
+        "files_created_delta": 0,
+        "max_allowed_files": 3,
+        "gate_passed": true
+      }
+    },
+    "fork-1-9": {
+      "state_hash": "90025e",
+      "prompt_input": "Run verification suite on fork-1",
+      "llm_output": "Fork-1 build and tests passed",
+      "memory_blob_json": {
+        "step": 9,
+        "branch": "fork-1",
+        "phase": "verify",
+        "tests_passed": 22,
+        "gate_passed": true
+      }
     }
   }
 }

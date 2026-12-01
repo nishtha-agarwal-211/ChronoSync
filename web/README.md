@@ -37,7 +37,27 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
    - **Mock data**: Fallback bundled fixture (`src/mocks/timeline.json`) when neither the API nor cached data is available.
 4. **Export / Import fixtures:**
    - Click **Export** in the toolbar to download the active timeline as `<branch_name>.chronosync.json`.
-   - Click **Import** and choose a `.chronosync.json` (or `.json`) fixture file to validate and load it into the DAG immediately; valid imports are also saved to IndexedDB so they persist across reloads.
+   - Click **Import** and choose a `.chronosync.json` (or `.json`) fixture file to validate and load it into the DAG immediately; valid imports are also saved to IndexedDB so they persist across reloads and can be diffed offline.
+5. **Diff & Fork alignment:**
+   - **Diff Inspector** compares `memory_blob_json` state snapshots in the Monaco `DiffEditor`, the RFC 6902 patch list, and `POST /api/diffs/compare`. When the API is unreachable, real RFC 6902 structural patches are computed offline from the loaded snapshots' state blobs and semantic drift displays `Distance unavailable` (no fabricated distance). Identical state hashes return `{ diff_id: null, vector_cosine_distance: 0.0, rfc6902_patches: [] }` immediately without querying blobs.
+   - **Fork Panel** lets you toggle between **Edit Prompt** (`edited_prompt`) and **Edit State (JSON)** (`edited_state`).
+6. **Architecture notes & accepted deviations:**
+   - **Live updates (SSE vs WebSockets):** Uses Server-Sent Events (`GET /api/branches/:id/events` + `EventSource`) rather than WebSockets to avoid shared server/package changes; switching to WebSockets is a team decision.
+   - **Browser cache (IndexedDB vs SQLite WAL):** Uses browser IndexedDB (`src/lib/timelineCache.ts`) rather than bundling SQLite WASM/WAL in Next.js; Postgres remains the backend store.
+   - **Diff persistence schema:** `state_diffs.vector_cosine_distance` is nullable (`Float?`, migration `20261201185600_nullable_state_diff_distance`) so structural diffs and patches persist atomically even when embeddings are `NULL`.
+
+## Testing
+
+```bash
+# Backend Person 3 tests (from repo root)
+npx tsx --test src/routes/diffs.test.ts src/routes/timelineBuilder.test.ts src/routes/jsonPatch.test.ts
+
+# Web Person 3 logic & SSR tests (from repo root)
+npx tsx --tsconfig web/tsconfig.json --test web/scripts/person3.test.ts
+
+# Web typecheck & production build
+cd web && npx tsc --noEmit && npm run build
+```
 
 ## Performance
 

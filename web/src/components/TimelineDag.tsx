@@ -160,10 +160,13 @@ export default function TimelineDag(props: TimelineDagProps) {
 
   useEffect(() => {
     let isMounted = true;
+    let refreshInFlight = false;
 
     const unsubscribe = subscribeToTimeline(
       selectedBranchId,
       async () => {
+        if (refreshInFlight) return;
+        refreshInFlight = true;
         try {
           const updated = await getTimeline(selectedBranchId);
           if (!isMounted) return;
@@ -171,6 +174,8 @@ export default function TimelineDag(props: TimelineDagProps) {
           setTimelineSource(getTimelineSource(updated) ?? "mock");
         } catch {
           // Keep existing timeline on background refresh failure
+        } finally {
+          refreshInFlight = false;
         }
       },
       (connected) => {

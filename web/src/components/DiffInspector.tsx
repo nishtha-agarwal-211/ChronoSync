@@ -2,8 +2,16 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { DiffEditor } from "@monaco-editor/react";
-import { TimelineNode, TimelineSnapshot, TimelineResponse } from "@/types/timeline";
-import { compareStates, CompareSource, Rfc6902Patch } from "@/lib/compareStates";
+import {
+  TimelineNode,
+  TimelineSnapshot,
+  TimelineResponse,
+} from "@/types/timeline";
+import {
+  compareStates,
+  CompareSource,
+  Rfc6902Patch,
+} from "@/lib/compareStates";
 import mockTimeline from "@/mocks/timeline.json";
 
 export interface DiffInspectorProps {
@@ -17,20 +25,35 @@ export interface DiffInspectorProps {
   rightStateHash?: string;
 }
 
-function formatOutput(output: unknown): string {
-  if (output === undefined || output === null) return "";
-  if (typeof output === "string") {
-    try {
-      const parsed = JSON.parse(output);
-      return JSON.stringify(parsed, null, 2);
-    } catch {
-      return output;
-    }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractStateBlob(snap: TimelineSnapshot | undefined): unknown {
+  if (!snap) return undefined;
+  if (snap.memory_blob_json !== undefined) {
+    return snap.memory_blob_json;
   }
+  if (typeof snap.llm_output === "string" && snap.llm_output.length > 0) {
+    try {
+      const parsed = JSON.parse(snap.llm_output);
+      if (isPlainObject(parsed) || Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Legacy text-only fixture fallback
+    }
+    return { llm_output: snap.llm_output };
+  }
+  return undefined;
+}
+
+function formatStateBlob(blob: unknown): string {
+  if (blob === undefined) return "";
   try {
-    return JSON.stringify(output, null, 2);
+    return JSON.stringify(blob, null, 2);
   } catch {
-    return String(output);
+    return String(blob);
   }
 }
 
@@ -39,13 +62,14 @@ function getSnapshot(
   snapshotsByTick?: Record<string | number, TimelineSnapshot>
 ): TimelineSnapshot | undefined {
   if (snapshotsByTick) {
-    if (snapshotsByTick[tick]) return snapshotsByTick[tick];
-    if (snapshotsByTick[String(tick)]) return snapshotsByTick[String(tick)];
+    return snapshotsByTick[tick] ?? snapshotsByTick[String(tick)];
   }
-  const mockSnaps = mockTimeline.snapshots_by_tick as Record<string, TimelineSnapshot>;
+  const mockSnaps = mockTimeline.snapshots_by_tick as Record<
+    string,
+    TimelineSnapshot
+  >;
   if (mockSnaps) {
-    if (mockSnaps[String(tick)]) return mockSnaps[String(tick)];
-    if (mockSnaps[tick]) return mockSnaps[tick];
+    return mockSnaps[String(tick)] ?? mockSnaps[tick];
   }
   return undefined;
 }
@@ -53,42 +77,45 @@ function getSnapshot(
 function getStateHash(
   tick: number,
   snapshotsByTick?: Record<string | number, TimelineSnapshot>,
-  nodes?: TimelineNode[]
+  nodes?: TimelineNode[],
+  primaryBranchId: string = "main"
 ): string {
   const snap = getSnapshot(tick, snapshotsByTick);
   if (snap?.state_hash) return snap.state_hash;
-  const node = nodes?.find((n) => n.branch_id === "main" && n.lamport_tick === tick);
+  const node =
+    nodes?.find(
+      (n) => n.branch_id === primaryBranchId && n.lamport_tick === tick
+    ) ?? nodes?.find((n) => n.lamport_tick === tick);
   if (node?.state_hash) return node.state_hash;
-  const mockNode = (mockTimeline.nodes as TimelineNode[])?.find(
-    (n) => n.branch_id === "main" && n.lamport_tick === tick
-  );
-  if (mockNode?.state_hash) return mockNode.state_hash;
+  if (!snapshotsByTick) {
+    const mockNode = (mockTimeline.nodes as TimelineNode[])?.find(
+      (n) => n.branch_id === primaryBranchId && n.lamport_tick === tick
+    );
+    if (mockNode?.state_hash) return mockNode.state_hash;
+  }
   return `hash-${tick}`;
 }
 
-function getLlmOutput(
+function getStateBlobByTick(
   tick: number,
   snapshotsByTick?: Record<string | number, TimelineSnapshot>
-): string {
-  const snap = getSnapshot(tick, snapshotsByTick);
-  if (snap?.llm_output !== undefined) {
-    return formatOutput(snap.llm_output);
-  }
-  return "";
+): unknown {
+  return extractStateBlob(getSnapshot(tick, snapshotsByTick));
 }
 
-function getLlmOutputByHash(
+function getStateBlobByHash(
   stateHash: string,
   snapshotsByTick?: Record<string | number, TimelineSnapshot>,
   nodes?: TimelineNode[]
-): string {
+): unknown {
   const findInSnapshots = (
     snaps?: Record<string | number, TimelineSnapshot>
-  ): string | undefined => {
+  ): unknown => {
     if (!snaps) return undefined;
     for (const snap of Object.values(snaps)) {
-      if (snap?.state_hash === stateHash && snap.llm_output !== undefined) {
-        return formatOutput(snap.llm_output);
+      if (snap?.state_hash === stateHash) {
+        const blob = extractStateBlob(snap);
+        if (blob !== undefined) return blob;
       }
     }
     return undefined;
@@ -97,24 +124,28 @@ function getLlmOutputByHash(
   const fromProvided = findInSnapshots(snapshotsByTick);
   if (fromProvided !== undefined) return fromProvided;
 
-  const fromMock = findInSnapshots(
-    mockTimeline.snapshots_by_tick as Record<string, TimelineSnapshot>
-  );
-  if (fromMock !== undefined) return fromMock;
-
   const matchingNode = nodes?.find((n) => n.state_hash === stateHash);
   if (matchingNode) {
-    return getLlmOutput(matchingNode.lamport_tick, snapshotsByTick);
+    const byTick = getStateBlobByTick(
+      matchingNode.lamport_tick,
+      snapshotsByTick
+    );
+    if (byTick !== undefined) return byTick;
   }
 
-  return "";
+  if (!snapshotsByTick) {
+    return findInSnapshots(
+      mockTimeline.snapshots_by_tick as Record<string, TimelineSnapshot>
+    );
+  }
+
+  return undefined;
 }
 
 export default function DiffInspector({
   timeline,
   nodes,
   snapshots_by_tick,
-  selectedTick,
   initialLeftTick,
   initialRightTick,
   leftStateHash,
@@ -125,14 +156,18 @@ export default function DiffInspector({
     [nodes, timeline]
   );
   const snapshots = snapshots_by_tick ?? timeline?.snapshots_by_tick;
+  const primaryBranchId = timeline?.branch_info?.branch_id || "main";
 
   const mainTicks = useMemo(() => {
-    const mainNodes = allNodes.filter((n) => n.branch_id === "main");
-    const ticks = Array.from(new Set(mainNodes.map((n) => n.lamport_tick))).sort(
-      (a, b) => a - b
+    const primaryNodes = allNodes.filter(
+      (n) => n.branch_id === primaryBranchId
     );
+    const sourceNodes = primaryNodes.length > 0 ? primaryNodes : allNodes;
+    const ticks = Array.from(
+      new Set(sourceNodes.map((n) => n.lamport_tick))
+    ).sort((a, b) => a - b);
     return ticks.length > 0 ? ticks : [0];
-  }, [allNodes]);
+  }, [allNodes, primaryBranchId]);
 
   const defaultLeft = initialLeftTick ?? mainTicks[0] ?? 0;
   const defaultRight =
@@ -148,40 +183,47 @@ export default function DiffInspector({
     string | undefined
   >(rightStateHash);
 
-  const [comparedLeftOutput, setComparedLeftOutput] = useState<string>(() =>
-    leftStateHash !== undefined
-      ? getLlmOutputByHash(leftStateHash, snapshots, allNodes)
-      : getLlmOutput(defaultLeft, snapshots)
+  const [comparedLeftText, setComparedLeftText] = useState<string>(() =>
+    formatStateBlob(
+      leftStateHash !== undefined
+        ? getStateBlobByHash(leftStateHash, snapshots, allNodes)
+        : getStateBlobByTick(defaultLeft, snapshots)
+    )
   );
-  const [comparedRightOutput, setComparedRightOutput] = useState<string>(() =>
-    rightStateHash !== undefined
-      ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
-      : getLlmOutput(defaultRight, snapshots)
+  const [comparedRightText, setComparedRightText] = useState<string>(() =>
+    formatStateBlob(
+      rightStateHash !== undefined
+        ? getStateBlobByHash(rightStateHash, snapshots, allNodes)
+        : getStateBlobByTick(defaultRight, snapshots)
+    )
   );
-  const [distance, setDistance] = useState<number | null>(0.0);
-  const [compareSource, setCompareSource] = useState<CompareSource>("mock");
+  const [distance, setDistance] = useState<number | null>(null);
+  const [compareSource, setCompareSource] = useState<CompareSource>("offline");
   const [patches, setPatches] = useState<Rfc6902Patch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [diffMs, setDiffMs] = useState<number | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
 
-  const doCompareHashes = async (
+  const doCompareBlobs = async (
     lHash: string,
     rHash: string,
-    lOutput: string,
-    rOutput: string
+    lBlob: unknown,
+    rBlob: unknown
   ) => {
     const start = typeof performance !== "undefined" ? performance.now() : 0;
     setIsLoading(true);
     setCompareError(null);
     try {
-      setComparedLeftOutput(lOutput);
-      setComparedRightOutput(rOutput);
+      setComparedLeftText(formatStateBlob(lBlob));
+      setComparedRightText(formatStateBlob(rBlob));
 
-      const result = await compareStates(lHash, rHash);
+      const result = await compareStates(lHash, rHash, {
+        leftState: lBlob,
+        rightState: rBlob,
+      });
       setDistance(result.vector_cosine_distance);
       setPatches(result.rfc6902_patches);
-      setCompareSource(result.source ?? "mock");
+      setCompareSource(result.source);
       if (typeof performance !== "undefined") {
         setDiffMs(performance.now() - start);
       }
@@ -198,51 +240,73 @@ export default function DiffInspector({
     setOverrideLeftHash(leftStateHash);
     setOverrideRightHash(rightStateHash);
 
+    let nextLeftTick = leftTick;
+    let nextRightTick = rightTick;
+
+    if (!mainTicks.includes(nextLeftTick)) {
+      nextLeftTick = mainTicks[0] ?? 0;
+      setLeftTick(nextLeftTick);
+    }
+    if (!mainTicks.includes(nextRightTick)) {
+      nextRightTick = mainTicks.length > 1 ? mainTicks[1] : mainTicks[0] ?? 0;
+      setRightTick(nextRightTick);
+    }
+
     if (leftStateHash !== undefined) {
       const lNode = allNodes.find(
-        (n) => n.branch_id === "main" && n.state_hash === leftStateHash
+        (n) => n.branch_id === primaryBranchId && n.state_hash === leftStateHash
       );
       if (lNode && mainTicks.includes(lNode.lamport_tick)) {
+        nextLeftTick = lNode.lamport_tick;
         setLeftTick(lNode.lamport_tick);
       }
     }
     if (rightStateHash !== undefined) {
       const rNode = allNodes.find(
-        (n) => n.branch_id === "main" && n.state_hash === rightStateHash
+        (n) =>
+          n.branch_id === primaryBranchId && n.state_hash === rightStateHash
       );
       if (rNode && mainTicks.includes(rNode.lamport_tick)) {
+        nextRightTick = rNode.lamport_tick;
         setRightTick(rNode.lamport_tick);
       }
     }
 
-    const lHash = leftStateHash ?? getStateHash(leftTick, snapshots, allNodes);
-    const rHash = rightStateHash ?? getStateHash(rightTick, snapshots, allNodes);
-    const lOutput =
+    const lHash =
+      leftStateHash ??
+      getStateHash(nextLeftTick, snapshots, allNodes, primaryBranchId);
+    const rHash =
+      rightStateHash ??
+      getStateHash(nextRightTick, snapshots, allNodes, primaryBranchId);
+    const lBlob =
       leftStateHash !== undefined
-        ? getLlmOutputByHash(leftStateHash, snapshots, allNodes)
-        : getLlmOutput(leftTick, snapshots);
-    const rOutput =
+        ? getStateBlobByHash(leftStateHash, snapshots, allNodes)
+        : getStateBlobByTick(nextLeftTick, snapshots);
+    const rBlob =
       rightStateHash !== undefined
-        ? getLlmOutputByHash(rightStateHash, snapshots, allNodes)
-        : getLlmOutput(rightTick, snapshots);
+        ? getStateBlobByHash(rightStateHash, snapshots, allNodes)
+        : getStateBlobByTick(nextRightTick, snapshots);
 
-    doCompareHashes(lHash, rHash, lOutput, rOutput);
+    doCompareBlobs(lHash, rHash, lBlob, rBlob);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leftStateHash, rightStateHash]);
+  }, [leftStateHash, rightStateHash, timeline]);
 
   const handleCompare = () => {
-    const lHash = overrideLeftHash ?? getStateHash(leftTick, snapshots, allNodes);
+    const lHash =
+      overrideLeftHash ??
+      getStateHash(leftTick, snapshots, allNodes, primaryBranchId);
     const rHash =
-      overrideRightHash ?? getStateHash(rightTick, snapshots, allNodes);
-    const lOutput =
+      overrideRightHash ??
+      getStateHash(rightTick, snapshots, allNodes, primaryBranchId);
+    const lBlob =
       overrideLeftHash !== undefined
-        ? getLlmOutputByHash(overrideLeftHash, snapshots, allNodes)
-        : getLlmOutput(leftTick, snapshots);
-    const rOutput =
+        ? getStateBlobByHash(overrideLeftHash, snapshots, allNodes)
+        : getStateBlobByTick(leftTick, snapshots);
+    const rBlob =
       overrideRightHash !== undefined
-        ? getLlmOutputByHash(overrideRightHash, snapshots, allNodes)
-        : getLlmOutput(rightTick, snapshots);
-    doCompareHashes(lHash, rHash, lOutput, rOutput);
+        ? getStateBlobByHash(overrideRightHash, snapshots, allNodes)
+        : getStateBlobByTick(rightTick, snapshots);
+    doCompareBlobs(lHash, rHash, lBlob, rBlob);
   };
 
   return (
@@ -291,7 +355,7 @@ export default function DiffInspector({
                   : "1px solid #cbd5e1",
             }}
           >
-            {compareSource === "api" ? "Live API" : "Mock data"}
+            {compareSource === "api" ? "Live API" : "Offline"}
           </span>
           {diffMs !== null && (
             <span
@@ -312,7 +376,7 @@ export default function DiffInspector({
         </div>
       </div>
 
-      {/* Two selects (left tick, right tick) listing main-branch ticks, plus Compare button */}
+      {/* Two selects (left tick, right tick) listing branch ticks, plus Compare button */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", gap: 8 }}>
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -434,10 +498,10 @@ export default function DiffInspector({
         )}
       </div>
 
-      {/* Monaco DiffEditor showing two snapshots' llm_output side by side */}
+      {/* Monaco DiffEditor showing two snapshots' memory_blob_json side by side */}
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <strong style={{ fontSize: "13px", color: "#475569" }}>
-          Snapshot Output Diff:
+          State Snapshot Diff (memory_blob_json):
         </strong>
         <div
           data-testid="diff-editor-container"
@@ -452,8 +516,8 @@ export default function DiffInspector({
           <DiffEditor
             height="180px"
             language="json"
-            original={comparedLeftOutput}
-            modified={comparedRightOutput}
+            original={comparedLeftText}
+            modified={comparedRightText}
             options={{
               renderSideBySide: true,
               readOnly: true,
@@ -576,7 +640,7 @@ export default function DiffInspector({
         </div>
       </div>
 
-      {/* Semantic drift gauge: a horizontal bar filled to distance, labelled with number (0.00 to 1.00) */}
+      {/* Semantic drift gauge: a horizontal bar filled to distance, or "Distance unavailable" */}
       <div
         data-testid="semantic-drift-gauge"
         style={{
