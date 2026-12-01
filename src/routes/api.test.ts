@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { performance } from "node:perf_hooks";
 import { app } from "../app.js";
 import { prisma } from "../db.js";
 import type { Rfc6902Patch } from "./jsonPatch.js";
+import { buildPayload } from "./jsonPatch.fixture.js";
 
 const run = Date.now();
 let server: Server;
@@ -295,5 +297,54 @@ test("POST /diffs/compare rejects invalid requests and missing snapshots", async
     const missing = await compare(left, right);
     assert.equal(missing.status, 404);
     assert.deepEqual(await missing.json(), { error: "snapshot_not_found" });
+  }
+});
+
+test("POST /diffs/compare has P95 < 50 ms for uncached 1 MB snapshots in Postgres", async (t) => {
+  const leftBlob = JSON.stringify(buildPayload(false));
+  const rightBlob = JSON.stringify(buildPayload(true));
+  for (const blob of [leftBlob, rightBlob]) {
+    const bytes = Buffer.byteLength(blob);
+    assert.ok(bytes >= 1_000_000 && bytes <= 1_100_000, `snapshot has ${bytes} bytes`);
+  }
+
+  const warmups = 5;
+  const samples = 30;
+  const left = randomBytes(32).toString("hex");
+  const rights = Array.from({ length: warmups + samples }, () => randomBytes(32).toString("hex"));
+  const vectorLiteral = (x: number, y: number) => `[${embedding(x, y).join(",")}]`;
+  const leftVector = vectorLiteral(1, 0);
+  const rightVector = vectorLiteral(3, 4);
+  try {
+    // Use a fresh hash pair for each call so every sample computes and persists a diff.
+    await prisma.$executeRaw`
+      INSERT INTO "state_snapshots" ("state_hash", "memory_blob_json", "embedding_vector")
+      VALUES (${left}, ${leftBlob}::jsonb, ${leftVector}::vector)
+    `;
+    await prisma.$executeRaw`
+      INSERT INTO "state_snapshots" ("state_hash", "memory_blob_json", "embedding_vector")
+      SELECT hash, ${rightBlob}::jsonb, ${rightVector}::vector
+      FROM unnest(${rights}::text[]) AS hash
+    `;
+    const timings: number[] = [];
+    for (const [index, hash] of rights.entries()) {
+      const start = performance.now();
+      const diff = await compared(left, hash);
+      const elapsed = performance.now() - start;
+      assert.ok(diff.diff_id);
+      assert.ok(diff.vector_cosine_distance !== null && Math.abs(diff.vector_cosine_distance - 0.4) < 1e-6);
+      assert.equal(diff.rfc6902_patches.length, 147);
+      if (index >= warmups) timings.push(elapsed);
+    }
+    timings.sort((a, b) => a - b);
+    const p95 = timings[Math.ceil(0.95 * samples) - 1]!;
+    t.diagnostic(`Uncached HTTP P95 over ${samples} samples: ${p95.toFixed(2)} ms`);
+    assert.ok(p95 < 50, `P95 ${p95.toFixed(2)} ms exceeded the 50 ms target`);
+  } finally {
+    await prisma.$transaction([
+      prisma.diffPatch.deleteMany({ where: { diff: { leftStateHash: left } } }),
+      prisma.stateDiff.deleteMany({ where: { leftStateHash: left } }),
+      prisma.stateSnapshot.deleteMany({ where: { stateHash: { in: [left, ...rights] } } }),
+    ]);
   }
 });
