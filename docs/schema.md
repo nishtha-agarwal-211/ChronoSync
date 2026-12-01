@@ -30,7 +30,7 @@
 | GET    | /api/branches                       | 200 branch list                                                  | 500 failed_to_list_branches                                                                |
 | GET    | /api/branches/:id/timeline          | 200 `{branch_info, nodes, edges, snapshots_by_tick}`             | 404 branch_not_found                                                                       |
 | GET    | /api/branches/:id/events            | SSE `timeline-updated`                                           | 404 branch_not_found                                                                       |
-| POST   | /api/diffs/compare                  | 200 `{vector_cosine_distance, rfc6902_patches}`                  | 400 invalid_body, 404 snapshot_not_found                                                   |
+| POST   | /api/diffs/compare                  | 200 `{diff_id, vector_cosine_distance, rfc6902_patches}`          | 400 invalid_body, 404 snapshot_not_found                                                   |
 
 Notes: `fork_lamport_tick` must be ≥ 1 and ≤ the parent's last tick. Ticks below K are
 pointer-copied with `is_cached_cow = true`; the edit is stored on the new branch row.
