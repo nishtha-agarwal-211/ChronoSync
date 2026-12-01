@@ -1,9 +1,11 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { app } from "../app.js";
 import { prisma } from "../db.js";
+import type { Rfc6902Patch } from "./jsonPatch.js";
 
 const run = Date.now();
 let server: Server;
@@ -105,4 +107,193 @@ test("state loader: returns blob at tick, 404 when missing", async () => {
   assert.deepEqual(await hit.json(), { loader: run });
   const miss = await fetch(`${base}/branches/${branch}/state/9`);
   assert.equal(miss.status, 404);
+});
+
+test("GET /branches lists root and fork metadata", async () => {
+  const { agent, branch } = await bootstrap();
+  for (const tick of [1, 2]) {
+    const step = await post("/steps/commit", commitBody(branch, agent, tick, { branch, tick }));
+    assert.equal(step.status, 201);
+    await step.json();
+  }
+
+  const fork = await post("/branches/fork", {
+    parent_branch_id: branch, fork_lamport_tick: 2, locked_prng_seed: 1, edited_prompt: "x",
+    new_branch_name: "api-test-fork",
+  });
+  assert.equal(fork.status, 201);
+  const { new_branch_id: forkId } = await fork.json();
+
+  const response = await fetch(`${base}/branches`);
+  assert.equal(response.status, 200);
+  const branches = await response.json() as Array<{ branch_id: string }>;
+  assert.deepEqual(branches.find((item) => item.branch_id === branch), {
+    branch_id: branch, name: "api-test", parent_branch_id: null, fork_lamport_tick: null,
+  });
+  assert.deepEqual(branches.find((item) => item.branch_id === forkId), {
+    branch_id: forkId, name: "api-test-fork", parent_branch_id: branch, fork_lamport_tick: 2,
+  });
+});
+
+test("GET /branches/:id/timeline returns ordered nodes, edges, and snapshots", async () => {
+  const { agent, branch } = await bootstrap();
+  const commit = async (tick: number) => {
+    const response = await post("/steps/commit", commitBody(branch, agent, tick, { branch, tick }));
+    assert.equal(response.status, 201);
+    return await response.json() as { node_id: string; state_hash: string };
+  };
+  const second = await commit(2);
+  const first = await commit(1);
+
+  const response = await fetch(`${base}/branches/${branch}/timeline`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    branch_info: {
+      branch_id: branch, name: "api-test", parent_branch_id: null, fork_lamport_tick: null,
+      locked_prng_seed: "1",
+    },
+    nodes: [first, second].map(({ node_id, state_hash }, index) => ({
+      node_id, branch_id: branch, lamport_tick: index + 1, agent_id: agent, state_hash,
+      token_cost: 0.001, is_cached_cow: false, gate_passed: true,
+    })),
+    edges: [{ id: `edge-${first.node_id}-${second.node_id}`, source: first.node_id, target: second.node_id }],
+    snapshots_by_tick: {
+      "1": { state_hash: first.state_hash, llm_output: "o" },
+      "2": { state_hash: second.state_hash, llm_output: "o" },
+    },
+  });
+
+  const missing = await fetch(`${base}/branches/no-such-branch/timeline`);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: "branch_not_found" });
+});
+
+test("GET /branches/:id/events streams timeline updates after a commit", async () => {
+  const missing = await fetch(`${base}/branches/no-such-branch/events`);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: "branch_not_found" });
+
+  const { agent, branch } = await bootstrap();
+  const response = await fetch(`${base}/branches/${branch}/events`, {
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.ok(response.body);
+  const reader = response.body.getReader();
+  try {
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream\b/);
+
+    const commit = await post("/steps/commit", commitBody(branch, agent, 1, { event: branch }));
+    assert.equal(commit.status, 201);
+    await commit.json();
+
+    const decoder = new TextDecoder();
+    let event = "";
+    while (!event.includes("\n\n")) {
+      const { value, done } = await reader.read();
+      assert.equal(done, false, "stream ended before the timeline update");
+      event += decoder.decode(value, { stream: true });
+    }
+    const [type, data] = event.split("\n");
+    assert.equal(type, "event: timeline-updated");
+    assert.ok(data && data.startsWith("data: "));
+    assert.deepEqual(JSON.parse(data.slice(6)), { branch_id: branch, lamport_tick: 1 });
+  } finally {
+    await reader.cancel();
+  }
+});
+
+type DiffResponse = {
+  diff_id: string;
+  vector_cosine_distance: number | null;
+  rfc6902_patches: Rfc6902Patch[];
+};
+
+const compare = (left: string, right: string) =>
+  post("/diffs/compare", { left_state_hash: left, right_state_hash: right });
+
+async function compared(left: string, right: string): Promise<DiffResponse> {
+  const response = await compare(left, right);
+  assert.equal(response.status, 200);
+  return await response.json() as DiffResponse;
+}
+
+const embedding = (x: number, y: number) => [x, y, ...Array<number>(1534).fill(0)];
+
+test("POST /diffs/compare persists pgvector distance and ordered patches with one ID", async () => {
+  const { agent, branch } = await bootstrap();
+  const leftResponse = await post("/steps/commit", {
+    ...commitBody(branch, agent, 1, { branch, drop: null, keep: 1 }),
+    embedding: embedding(1, 0),
+  });
+  const rightResponse = await post("/steps/commit", {
+    ...commitBody(branch, agent, 2, { branch, keep: 2, add: null }),
+    embedding: embedding(3, 4),
+  });
+  assert.equal(leftResponse.status, 201);
+  assert.equal(rightResponse.status, 201);
+  const { state_hash: left } = await leftResponse.json() as { state_hash: string };
+  const { state_hash: right } = await rightResponse.json() as { state_hash: string };
+
+  const [diff, concurrent] = await Promise.all([compared(left, right), compared(left, right)]);
+  assert.ok(diff.diff_id);
+  assert.ok(diff.vector_cosine_distance !== null && Math.abs(diff.vector_cosine_distance - 0.4) < 1e-6);
+  assert.deepEqual(diff.rfc6902_patches, [
+    { op: "remove", path: "/drop", old_value: null },
+    { op: "replace", path: "/keep", old_value: 1, new_value: 2 },
+    { op: "add", path: "/add", new_value: null },
+  ]);
+  assert.deepEqual(concurrent, diff);
+  assert.deepEqual(await compared(left, right), diff);
+
+  const stored = await prisma.stateDiff.findUniqueOrThrow({
+    where: { diffId: diff.diff_id },
+    include: { patches: { orderBy: { patchIdx: "asc" } } },
+  });
+  assert.equal(stored.vectorCosineDistance, diff.vector_cosine_distance);
+  assert.deepEqual(stored.patches.map(({ patchIdx, op, path }) => ({ patchIdx, op, path })), [
+    { patchIdx: 0, op: "remove", path: "/drop" },
+    { patchIdx: 1, op: "replace", path: "/keep" },
+    { patchIdx: 2, op: "add", path: "/add" },
+  ]);
+});
+
+test("POST /diffs/compare persists null distances and equal-hash results", async () => {
+  const left = randomBytes(32).toString("hex");
+  const right = randomBytes(32).toString("hex");
+  await prisma.stateSnapshot.createMany({
+    data: [
+      { stateHash: left, memoryBlobJson: { version: 1 } },
+      { stateHash: right, memoryBlobJson: { version: 2 } },
+    ],
+  });
+  const diff = await compared(left, right);
+  assert.ok(diff.diff_id);
+  assert.equal(diff.vector_cosine_distance, null);
+  assert.deepEqual(diff.rfc6902_patches, [{ op: "replace", path: "/version", old_value: 1, new_value: 2 }]);
+  assert.deepEqual(await compared(left, right), diff);
+  const stored = await prisma.stateDiff.findUniqueOrThrow({
+    where: { diffId: diff.diff_id },
+    include: { patches: true },
+  });
+  assert.equal(stored.vectorCosineDistance, null);
+  assert.equal(stored.patches.length, 1);
+
+  const equal = await compared(left, left);
+  assert.ok(equal.diff_id);
+  assert.equal(equal.vector_cosine_distance, 0);
+  assert.deepEqual(equal.rfc6902_patches, []);
+  assert.deepEqual(await compared(left, left), equal);
+});
+
+test("POST /diffs/compare rejects invalid requests and missing snapshots", async () => {
+  const invalid = await post("/diffs/compare", { left_state_hash: "a" });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), { error: "invalid_body" });
+
+  for (const [left, right] of [["missing-left", "missing-right"], ["missing", "missing"]] as const) {
+    const missing = await compare(left, right);
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { error: "snapshot_not_found" });
+  }
 });
