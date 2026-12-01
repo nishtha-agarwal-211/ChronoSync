@@ -28,6 +28,14 @@ class LamportClock:
             self._value = max(self._value, other) + 1
             return self._value
 
+    def seek(self, value: int) -> int:
+        """Set the logical clock to a hydrated checkpoint tick (e.g. K - 1 on fork)."""
+        if value < 0:
+            raise ValueError("tick must be >= 0")
+        with self._lock:
+            self._value = value
+            return self._value
+
     def as_float(self) -> float:
         """Value handed back by the patched time.time()."""
         return float(self._value)

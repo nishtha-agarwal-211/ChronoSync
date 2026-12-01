@@ -86,7 +86,7 @@ def run_failing_12_step_and_fork_demo() -> dict[str, Any]:
 
                 def resume(self, branch_id: str, from_tick: int, edited_prompt: str | None) -> None:
                     fork_session.call_log.set_replay_cutoff(from_tick)
-                    fork_session.clock._value = from_tick - 1  # hydrate at K-1
+                    fork_session.clock.seek(from_tick - 1)  # hydrate at K-1
                     for tick in range(from_tick, 13):
                         fork_session.call_log.record_call(
                             tick=tick, model="gpt-4o-mini", cached=False

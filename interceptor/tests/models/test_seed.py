@@ -10,3 +10,7 @@ def test_derive_is_deterministic_and_label_specific():
 def test_rejects_seed_above_2_53():
     with pytest.raises(ValueError):
         LockedSeed(1 << 53)
+
+def test_generate_produces_valid_seed():
+    s = LockedSeed.generate()
+    assert 0 <= s.value < (1 << 53)

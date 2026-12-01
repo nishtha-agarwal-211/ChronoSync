@@ -242,22 +242,39 @@ class LangGraphAgentRuntime:
         callback_factory: Callable[[str], ChronoSyncLangGraphCallback],
         call_log: TrackedLLMCallLog | None = None,
         apply_edit: Callable[[dict[str, Any], str], dict[str, Any]] | None = None,
+        clock: LamportClock | None = None,
+        resume_as_node: str | None = None,
+        thread_id: str | None = None,
     ) -> None:
         self._graph = compiled_graph
         self._callback_factory = callback_factory
         self._call_log = call_log
         self._apply_edit = apply_edit
+        self._clock = clock
+        self._resume_as_node = resume_as_node
+        self._thread_id = thread_id
+        self._last_node: str | None = None
         self._hydrated_state: dict[str, Any] = {}
         self.last_result: Any = None
 
     def hydrate(self, state: dict[str, Any]) -> None:
         """Load the Step K-1 state snapshot before resuming."""
-        self._hydrated_state = dict(state)
+        if (
+            isinstance(state, dict)
+            and isinstance(state.get("node"), str)
+            and isinstance(state.get("state"), dict)
+        ):
+            self._last_node = state["node"]
+            self._hydrated_state = dict(state["state"])
+        else:
+            self._hydrated_state = dict(state)
 
     def resume(self, branch_id: str, from_tick: int, edited_prompt: str | None) -> Any:
         """Resume graph execution strictly from Step K with zero cached prefix LLM calls."""
         if self._call_log is not None:
             self._call_log.set_replay_cutoff(from_tick)
+        if self._clock is not None and from_tick >= 1:
+            self._clock.seek(from_tick - 1)
 
         state = dict(self._hydrated_state)
         if edited_prompt is not None:
@@ -268,6 +285,15 @@ class LangGraphAgentRuntime:
 
         callback = self._callback_factory(branch_id)
         config: dict[str, Any] = {"callbacks": [callback]}
+        as_node = self._resume_as_node or self._last_node
+        has_checkpointer = getattr(self._graph, "checkpointer", None) is not None
+
+        if has_checkpointer and as_node:
+            config["configurable"] = {"thread_id": self._thread_id or branch_id}
+            self._graph.update_state(config, state, as_node=as_node)
+            self.last_result = self._graph.invoke(None, config=config)
+            return self.last_result
+
         if "next_node" in state and isinstance(state["next_node"], str):
             # Allow graphs that route based on resume point to jump directly to Step K.
             config.setdefault("metadata", {})["resume_from_tick"] = from_tick
