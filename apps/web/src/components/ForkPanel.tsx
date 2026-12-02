@@ -8,6 +8,16 @@ import {
   ForkBranchRequest,
   ForkBranchResponse,
 } from "@/lib/forkBranch";
+import { useColorScheme } from "@/components/useColorScheme";
+
+export interface ForkCreatedMeta {
+  response: ForkBranchResponse;
+  parentBranchId: string;
+  forkTick: number;
+  agentId: string;
+  editedPrompt?: string;
+  editedState?: Record<string, unknown>;
+}
 
 export interface ForkPanelProps {
   node?: TimelineNode | null;
@@ -15,7 +25,7 @@ export interface ForkPanelProps {
   snapshots_by_tick?: Record<string | number, TimelineSnapshot>;
   selectedTick?: number;
   locked_prng_seed?: number | string;
-  onForked?: (newBranchId: string) => void;
+  onForked?: (newBranchId: string, meta?: ForkCreatedMeta) => void;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -32,6 +42,7 @@ export default function ForkPanel({
 }: ForkPanelProps) {
   const tick = node?.lamport_tick ?? selectedTick ?? 0;
   const agentId = node?.agent_id ?? "";
+  const { resolvedTheme } = useColorScheme();
 
   const resolvedSnapshot = useMemo(() => {
     if (snapshot) return snapshot;
@@ -110,7 +121,14 @@ export default function ForkPanel({
         throw new Error("Received an unexpected fork response.");
       }
       setForkResponse(res);
-      onForked?.(res.new_branch_id);
+      onForked?.(res.new_branch_id, {
+        response: res,
+        parentBranchId: body.parent_branch_id,
+        forkTick: tick,
+        agentId: agentId || "agent-1",
+        editedPrompt: body.edited_prompt,
+        editedState: body.edited_state,
+      });
     } catch (err) {
       setForkResponse(null);
       setError(err instanceof Error ? err.message : "Failed to fork branch");
@@ -126,46 +144,59 @@ export default function ForkPanel({
         display: "flex",
         flexDirection: "column",
         gap: 12,
-        borderTop: "1px solid #e2e8f0",
-        paddingTop: 16,
       }}
     >
-      <h3
-        style={{
-          fontSize: "16px",
-          fontWeight: 700,
-          margin: 0,
-          color: "#0f172a",
-        }}
-      >
-        Fork Panel
-      </h3>
-
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          gap: 6,
-          fontSize: "14px",
-          color: "#1f2937",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
         }}
       >
-        <div>
-          <strong style={{ color: "#475569" }}>tick:</strong>{" "}
-          <span data-testid="fork_node_tick">{tick}</span>
+        <h3
+          style={{
+            fontSize: "15px",
+            fontWeight: 700,
+            margin: 0,
+            color: "var(--text-primary)",
+          }}
+        >
+          Fork Branch
+        </h3>
+        <span className="cs-badge cs-badge-fork cs-mono">
+          {tick} cached · $0
+        </span>
+      </div>
+
+      <div className="cs-telemetry-grid">
+        <div className="cs-stat-tile">
+          <span className="cs-stat-label">Fork Tick</span>
+          <span className="cs-stat-value cs-mono" data-testid="fork_node_tick">
+            {tick}
+          </span>
         </div>
 
-        <div>
-          <strong style={{ color: "#475569" }}>agent_id:</strong>{" "}
-          <span data-testid="fork_node_agent_id">{agentId}</span>
+        <div className="cs-stat-tile">
+          <span className="cs-stat-label">Agent</span>
+          <span className="cs-stat-value" data-testid="fork_node_agent_id">
+            {agentId || "—"}
+          </span>
         </div>
       </div>
 
       <div
         role="group"
         aria-label="Fork edit target"
-        style={{ display: "flex", gap: 6 }}
+        className="cs-segmented"
       >
+        <div
+          className="cs-segmented-slider"
+          aria-hidden="true"
+          style={{
+            transform: `translateX(${editMode === "prompt" ? 0 : 100}%)`,
+          }}
+        />
         <button
           type="button"
           data-testid="fork-mode-prompt"
@@ -175,20 +206,7 @@ export default function ForkPanel({
             setEditMode("prompt");
             setError(null);
           }}
-          style={{
-            flex: 1,
-            padding: "6px 10px",
-            borderRadius: "6px",
-            border:
-              editMode === "prompt"
-                ? "1px solid #2563eb"
-                : "1px solid #cbd5e1",
-            backgroundColor: editMode === "prompt" ? "#eff6ff" : "#ffffff",
-            color: editMode === "prompt" ? "#1d4ed8" : "#334155",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
+          className="cs-segmented-btn"
         >
           Edit Prompt
         </button>
@@ -201,27 +219,14 @@ export default function ForkPanel({
             setEditMode("state");
             setError(null);
           }}
-          style={{
-            flex: 1,
-            padding: "6px 10px",
-            borderRadius: "6px",
-            border:
-              editMode === "state"
-                ? "1px solid #2563eb"
-                : "1px solid #cbd5e1",
-            backgroundColor: editMode === "state" ? "#eff6ff" : "#ffffff",
-            color: editMode === "state" ? "#1d4ed8" : "#334155",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
+          className="cs-segmented-btn"
         >
           Edit State (JSON)
         </button>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <strong style={{ fontSize: "13px", color: "#475569" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <strong style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
           {editMode === "prompt"
             ? "Prompt (edited_prompt):"
             : "State Blob (edited_state):"}
@@ -231,13 +236,15 @@ export default function ForkPanel({
             editMode === "prompt" ? "fork-prompt-editor" : "fork-state-editor"
           }
           style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: "6px",
+            border: "1px solid var(--border-strong)",
+            borderRadius: "7px",
             overflow: "hidden",
+            background: "var(--bg-surface)",
           }}
         >
           <Editor
-            height="180px"
+            height="185px"
+            theme={resolvedTheme === "dark" ? "vs-dark" : "light"}
             language={editMode === "prompt" ? "markdown" : "json"}
             value={editMode === "prompt" ? editedPrompt : editedStateJson}
             onChange={(value) => {
@@ -256,29 +263,27 @@ export default function ForkPanel({
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         <label
           htmlFor="fork-branch-name"
-          style={{ fontSize: "13px", fontWeight: 600, color: "#475569" }}
+          style={{
+            fontSize: "12px",
+            fontWeight: 600,
+            color: "var(--text-secondary)",
+          }}
         >
           Branch Name
         </label>
         <input
           id="fork-branch-name"
           type="text"
-          placeholder="Enter branch name"
+          placeholder={`fix-t${tick}`}
           aria-label="Branch name"
           data-testid="branch-name-input"
           value={branchName}
           onChange={(e) => setBranchName(e.target.value)}
-          style={{
-            padding: "8px 10px",
-            borderRadius: "6px",
-            border: "1px solid #cbd5e1",
-            fontSize: "13px",
-            boxSizing: "border-box",
-            width: "100%",
-          }}
+          className="cs-input"
+          style={{ width: "100%" }}
         />
       </div>
 
@@ -288,31 +293,22 @@ export default function ForkPanel({
         disabled={isLoading}
         aria-label="Fork from this step"
         data-testid="fork-button"
-        style={{
-          padding: "8px 14px",
-          backgroundColor: "#2563eb",
-          color: "#ffffff",
-          border: "none",
-          borderRadius: "6px",
-          fontSize: "13px",
-          fontWeight: 600,
-          cursor: isLoading ? "not-allowed" : "pointer",
-          opacity: isLoading ? 0.7 : 1,
-        }}
+        className="cs-btn cs-btn-fork"
+        style={{ width: "100%", minHeight: "34px" }}
       >
-        Fork from this step
+        {isLoading ? "Forking..." : "Fork from this step"}
       </button>
 
       {forkResponse && (
         <div
           data-testid="fork-response"
+          className="cs-card"
           style={{
-            fontSize: "13px",
-            color: "#059669",
-            fontWeight: 500,
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
+            background: "var(--success-soft)",
+            borderColor: "var(--success-border)",
+            color: "var(--success)",
+            fontSize: "12.5px",
+            fontWeight: 600,
           }}
         >
           <div>
@@ -322,8 +318,11 @@ export default function ForkPanel({
           <div
             data-testid="fork-source-badge"
             style={{
-              fontSize: "12px",
-              color: forkResponse.source === "api" ? "#166534" : "#92400e",
+              fontSize: "11.5px",
+              color:
+                forkResponse.source === "api"
+                  ? "var(--success)"
+                  : "var(--warning)",
               fontWeight: 600,
             }}
           >
@@ -340,10 +339,11 @@ export default function ForkPanel({
         <div
           role="alert"
           data-testid="fork-error"
+          className="cs-badge cs-badge-danger"
           style={{
-            fontSize: "13px",
-            color: "#dc2626",
-            fontWeight: 500,
+            padding: "8px 10px",
+            borderRadius: "7px",
+            whiteSpace: "normal",
           }}
         >
           {error}

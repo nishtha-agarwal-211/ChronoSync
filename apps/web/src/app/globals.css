@@ -1,13 +1,264 @@
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  interpolate-size: allow-keywords;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Light: Warm Stone & Ink Studio */
+  --bg-canvas-light: #f6f5f1;
+  --bg-surface-light: #ffffff;
+  --bg-elevated-light: #faf9f6;
+  --bg-muted-light: #efede8;
+
+  --text-primary-light: #18181b;
+  --text-secondary-light: #52525b;
+  --text-muted-light: #71717a;
+
+  --border-subtle-light: #e5e3dc;
+  --border-strong-light: #d0cdc4;
+
+  /* Primary Brand: Surgical Pine Teal */
+  --accent-light: #0f766e;
+  --accent-hover-light: #115e59;
+  --accent-soft-light: rgba(15, 118, 110, 0.09);
+  --accent-border-light: rgba(15, 118, 110, 0.32);
+
+  /* Fork / Branching: Warm Copper Amber */
+  --fork-light: #b45309;
+  --fork-hover-light: #92400e;
+  --fork-soft-light: #fef3c7;
+  --fork-border-light: #f59e0b;
+
+  /* Semantic states */
+  --success-light: #15803d;
+  --success-soft-light: #f0fdf4;
+  --success-border-light: #86efac;
+
+  --warning-light: #b45309;
+  --warning-soft-light: #fffbeb;
+  --warning-border-light: #fcd34d;
+
+  --danger-light: #b91c1c;
+  --danger-soft-light: #fef2f2;
+  --danger-border-light: #fca5a5;
+
+  --cow-bg-light: #f4f3ef;
+  --cow-border-light: #a8a29e;
+
+  --shadow-sm-light: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-md-light: 0 4px 12px rgba(24, 24, 27, 0.07);
+  --shadow-lg-light: 0 16px 36px -8px rgba(24, 24, 27, 0.14);
+
+  /* Dark: True Carbon Charcoal (zero navy/indigo tint) */
+  --bg-canvas-dark: #111113;
+  --bg-surface-dark: #18181b;
+  --bg-elevated-dark: #202024;
+  --bg-muted-dark: #27272c;
+
+  --text-primary-dark: #f4f4f5;
+  --text-secondary-dark: #a1a1aa;
+  --text-muted-dark: #71717a;
+
+  --border-subtle-dark: #27272c;
+  --border-strong-dark: #3a3a42;
+
+  --accent-dark: #14b8a6;
+  --accent-hover-dark: #2dd4bf;
+  --accent-soft-dark: rgba(20, 184, 166, 0.14);
+  --accent-border-dark: rgba(45, 212, 191, 0.36);
+
+  --fork-dark: #f59e0b;
+  --fork-hover-dark: #fbbf24;
+  --fork-soft-dark: rgba(245, 158, 11, 0.14);
+  --fork-border-dark: rgba(251, 191, 36, 0.38);
+
+  --success-dark: #4ade80;
+  --success-soft-dark: rgba(34, 197, 94, 0.12);
+  --success-border-dark: rgba(74, 222, 128, 0.32);
+
+  --warning-dark: #fbbf24;
+  --warning-soft-dark: rgba(245, 158, 11, 0.13);
+  --warning-border-dark: rgba(251, 191, 36, 0.34);
+
+  --danger-dark: #f87171;
+  --danger-soft-dark: rgba(239, 68, 68, 0.14);
+  --danger-border-dark: rgba(248, 113, 113, 0.36);
+
+  --cow-bg-dark: #1d1d22;
+  --cow-border-dark: #52525b;
+
+  --shadow-sm-dark: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md-dark: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg-dark: 0 20px 44px rgba(0, 0, 0, 0.65);
+
+  /* Resolved Tokens */
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-elevated: var(--bg-elevated-light);
+  --bg-muted: var(--bg-muted-light);
+
+  --text-primary: var(--text-primary-light);
+  --text-secondary: var(--text-secondary-light);
+  --text-muted: var(--text-muted-light);
+
+  --border-subtle: var(--border-subtle-light);
+  --border-strong: var(--border-strong-light);
+
+  --accent: var(--accent-light);
+  --accent-hover: var(--accent-hover-light);
+  --accent-soft: var(--accent-soft-light);
+  --accent-border: var(--accent-border-light);
+
+  --fork: var(--fork-light);
+  --fork-hover: var(--fork-hover-light);
+  --fork-soft: var(--fork-soft-light);
+  --fork-border: var(--fork-border-light);
+
+  --success: var(--success-light);
+  --success-soft: var(--success-soft-light);
+  --success-border: var(--success-border-light);
+
+  --warning: var(--warning-light);
+  --warning-soft: var(--warning-soft-light);
+  --warning-border: var(--warning-border-light);
+
+  --danger: var(--danger-light);
+  --danger-soft: var(--danger-soft-light);
+  --danger-border: var(--danger-border-light);
+
+  --cow-bg: var(--cow-bg-light);
+  --cow-border: var(--cow-border-light);
+
+  --shadow-sm: var(--shadow-sm-light);
+  --shadow-md: var(--shadow-md-light);
+  --shadow-lg: var(--shadow-lg-light);
+
+  --scrollbar-track: #efede8;
+  --scrollbar-thumb: #a8a29e;
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-elevated: var(--bg-elevated-dark);
+    --bg-muted: var(--bg-muted-dark);
+
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-muted: var(--text-muted-dark);
+
+    --border-subtle: var(--border-subtle-dark);
+    --border-strong: var(--border-strong-dark);
+
+    --accent: var(--accent-dark);
+    --accent-hover: var(--accent-hover-dark);
+    --accent-soft: var(--accent-soft-dark);
+    --accent-border: var(--accent-border-dark);
+
+    --fork: var(--fork-dark);
+    --fork-hover: var(--fork-hover-dark);
+    --fork-soft: var(--fork-soft-dark);
+    --fork-border: var(--fork-border-dark);
+
+    --success: var(--success-dark);
+    --success-soft: var(--success-soft-dark);
+    --success-border: var(--success-border-dark);
+
+    --warning: var(--warning-dark);
+    --warning-soft: var(--warning-soft-dark);
+    --warning-border: var(--warning-border-dark);
+
+    --danger: var(--danger-dark);
+    --danger-soft: var(--danger-soft-dark);
+    --danger-border: var(--danger-border-dark);
+
+    --cow-bg: var(--cow-bg-dark);
+    --cow-border: var(--cow-border-dark);
+
+    --shadow-sm: var(--shadow-sm-dark);
+    --shadow-md: var(--shadow-md-dark);
+    --shadow-lg: var(--shadow-lg-dark);
+
+    --scrollbar-track: #18181b;
+    --scrollbar-thumb: #52525b;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-elevated: light-dark(var(--bg-elevated-light), var(--bg-elevated-dark));
+    --bg-muted: light-dark(var(--bg-muted-light), var(--bg-muted-dark));
+
+    --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+    --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+    --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
+
+    --fork: light-dark(var(--fork-light), var(--fork-dark));
+    --fork-hover: light-dark(var(--fork-hover-light), var(--fork-hover-dark));
+    --fork-soft: light-dark(var(--fork-soft-light), var(--fork-soft-dark));
+    --fork-border: light-dark(var(--fork-border-light), var(--fork-border-dark));
+
+    --success: light-dark(var(--success-light), var(--success-dark));
+    --success-soft: light-dark(var(--success-soft-light), var(--success-soft-dark));
+    --success-border: light-dark(var(--success-border-light), var(--success-border-dark));
+
+    --warning: light-dark(var(--warning-light), var(--warning-dark));
+    --warning-soft: light-dark(var(--warning-soft-light), var(--warning-soft-dark));
+    --warning-border: light-dark(var(--warning-border-light), var(--warning-border-dark));
+
+    --danger: light-dark(var(--danger-light), var(--danger-dark));
+    --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+    --danger-border: light-dark(var(--danger-border-light), var(--danger-border-dark));
+
+    --cow-bg: light-dark(var(--cow-bg-light), var(--cow-bg-dark));
+    --cow-border: light-dark(var(--cow-border-light), var(--cow-border-dark));
+
+    --shadow-sm: light-dark(var(--shadow-sm-light), var(--shadow-sm-dark));
+    --shadow-md: light-dark(var(--shadow-md-light), var(--shadow-md-dark));
+    --shadow-lg: light-dark(var(--shadow-lg-light), var(--shadow-lg-dark));
+
+    --scrollbar-track: light-dark(#efede8, #18181b);
+    --scrollbar-thumb: light-dark(#a8a29e, #52525b);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
   }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 6px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
 html {
@@ -24,17 +275,12 @@ body {
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-* {
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
 }
 
 a {
@@ -42,10 +288,20 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+:where(button, select, input, textarea, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* App Shell */
+.cs-app-shell {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
 }
 
 .timeline-layout {
@@ -54,6 +310,7 @@ a {
   width: 100%;
   height: 100vh;
   overflow: hidden;
+  background: var(--bg-canvas);
 }
 
 .timeline-main-pane {
@@ -62,22 +319,24 @@ a {
   flex: 1;
   min-width: 0;
   height: 100%;
+  position: relative;
 }
 
 .timeline-side-panel {
-  width: 340px;
+  width: 416px;
+  max-width: 45vw;
   height: 100%;
-  background-color: #f8fafc;
-  border-left: 1px solid #e2e8f0;
-  padding: 20px;
-  box-sizing: border-box;
+  background-color: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  padding: 14px 18px 22px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  z-index: 10;
 }
 
-@media (max-width: 999px) {
+@media (max-width: 1024px) {
   .timeline-layout {
     flex-direction: column;
     height: auto;
@@ -86,14 +345,979 @@ a {
   }
 
   .timeline-main-pane {
-    height: 60vh;
-    min-height: 360px;
+    height: 62vh;
+    min-height: 420px;
   }
 
   .timeline-side-panel {
     width: 100%;
+    max-width: none;
     height: auto;
     border-left: none;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+/* =========================================================
+   Subtle, Crisp Motion Keyframes
+   ========================================================= */
+@keyframes cs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cs-live-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes cs-edge-flow {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes cs-node-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cs-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================================
+   Top Studio Toolbar
+   ========================================================= */
+.cs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  z-index: 20;
+}
+
+.cs-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.cs-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--text-primary);
+  color: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.cs-brand-mark svg {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cs-brand:hover .cs-brand-mark svg {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: rotate(-30deg);
+  }
+}
+
+.cs-brand-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.cs-segmented-toolbar {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.cs-segmented-toolbar > button {
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+
+.cs-segmented-toolbar > button:last-child {
+  border-right: none;
+}
+
+.cs-segmented-toolbar > button:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: var(--bg-muted);
+}
+
+/* Controls */
+.cs-select,
+.cs-input {
+  padding: 5px 9px;
+  min-height: 30px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cs-select {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cs-select:hover,
+.cs-input:hover {
+  border-color: var(--text-muted);
+}
+
+.cs-select:focus-visible,
+.cs-input:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: none;
+}
+
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 11px;
+  min-height: 30px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cs-btn:hover:not(:disabled) {
+  background-color: var(--bg-elevated);
+  border-color: var(--text-muted);
+}
+
+.cs-btn:active:not(:disabled) {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.98);
+  }
+}
+
+.cs-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.cs-btn-primary {
+  background-color: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.cs-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.cs-btn-fork {
+  background-color: var(--fork);
+  color: #ffffff;
+  border-color: var(--fork);
+}
+
+.cs-btn-fork:hover:not(:disabled) {
+  background-color: var(--fork-hover);
+  border-color: var(--fork-hover);
+}
+
+.cs-btn-icon {
+  padding: 5px;
+  min-width: 30px;
+}
+
+.cs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cs-badge-live {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success-border);
+}
+
+.cs-badge-cache {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.cs-badge-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: var(--warning-border);
+}
+
+.cs-badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+
+.cs-badge-fork {
+  background: var(--fork-soft);
+  color: var(--fork);
+  border-color: var(--fork-border);
+}
+
+.cs-mono {
+  font-family: var(--font-mono);
+}
+
+/* Live SSE Indicator */
+.cs-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--success);
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+}
+
+.cs-live-dot-circle {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: var(--success);
+  display: inline-block;
+}
+
+.cs-live-dot-circle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: var(--success);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-live-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}
+
+.cs-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  display: inline-block;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-spin 0.7s linear infinite;
+  }
+}
+
+.cs-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Guardrail Failure Banner */
+.cs-guardrail-banner {
+  background-color: var(--danger);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.2s ease-out, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+    transition: opacity 0.1s ease;
+    @starting-style {
+      transform: none;
+    }
+  }
+}
+
+.cs-guardrail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   DAG Viewport, Architectural Nodes & Flowing Edges
+   ========================================================= */
+.cs-dag-viewport {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  background-color: var(--bg-canvas);
+}
+
+.cs-dag-viewport .react-flow__node {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cs-dag-viewport .react-flow__edge-path {
+  stroke: var(--border-strong);
+  stroke-width: 1.75;
+  transition: stroke 0.16s ease, stroke-width 0.16s ease;
+}
+
+.cs-dag-viewport .react-flow__edge.cs-edge-active .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 2.25;
+  stroke-dasharray: 5 5;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-edge-flow 0.85s linear infinite;
+  }
+}
+
+.cs-dag-viewport .react-flow__edge.cs-edge-fork .react-flow__edge-path {
+  stroke: var(--fork);
+  stroke-width: 2.1;
+  stroke-dasharray: 4 4;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-edge-flow 1.1s linear infinite;
+  }
+}
+
+.cs-dag-viewport .react-flow__edge.cs-edge-danger .react-flow__edge-path {
+  stroke: var(--danger);
+  stroke-width: 2.25;
+}
+
+.cs-dag-viewport .react-flow__controls {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.cs-dag-viewport .react-flow__controls-button {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  fill: var(--text-primary);
+}
+
+.cs-dag-viewport .react-flow__controls-button:hover {
+  background: var(--bg-muted);
+}
+
+.cs-dag-viewport .react-flow__attribution {
+  display: none;
+}
+
+/* Custom Node Card — crisp architectural card, no AI halos */
+.cs-node {
+  width: 176px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  transition:
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-node-reveal 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+
+.cs-node:hover {
+  border-color: var(--text-muted);
+  box-shadow: var(--shadow-md);
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(-1px);
+  }
+}
+
+.cs-node--cached {
+  background: var(--cow-bg);
+  border-style: dashed;
+  border-color: var(--cow-border);
+}
+
+.cs-node--fork {
+  border-color: var(--fork-border);
+  border-left: 3px solid var(--fork);
+}
+
+.cs-node--failed {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  border-left: 3px solid var(--danger);
+}
+
+.cs-node--selected {
+  border-color: var(--accent);
+  border-style: solid;
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow-md);
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(-2px);
+  }
+}
+
+.cs-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cs-node-tick {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-node-status-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.cs-node-status-pill--cow {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.cs-node-status-pill--ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.cs-node-status-pill--fail {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.cs-node-summary {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 31px;
+}
+
+.cs-story-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+}
+
+.cs-node-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cs-node-diff-badges {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 1px;
+}
+
+.cs-diff-chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--text-primary);
+  color: var(--bg-surface);
+}
+
+/* Quiet Floating Legend */
+.cs-dag-legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  font-size: 11px;
+  color: var(--text-secondary);
+  max-width: calc(100% - 24px);
+}
+
+.cs-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.cs-legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+/* =========================================================
+   Bottom Timeline Ruler Dock (NLE / Audio Scrub Style)
+   ========================================================= */
+.cs-scrubber-dock {
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 15;
+}
+
+.cs-tick-track {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 2px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+}
+
+.cs-tick-pip {
+  flex: 1;
+  min-width: 28px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease,
+    transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cs-tick-pip:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.cs-tick-pip--cow {
+  color: var(--text-muted);
+}
+
+.cs-tick-pip--failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.cs-tick-pip--active {
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.cs-tick-pip--failed.cs-tick-pip--active {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.cs-scrubber-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* =========================================================
+   Side Inspector: Crisp Underline Tabs & Cards
+   ========================================================= */
+.cs-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0;
+}
+
+.cs-tab-slider {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: calc(100% / 3);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.cs-tab-btn {
+  position: relative;
+  padding: 8px 10px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.14s ease;
+}
+
+.cs-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.cs-tab-btn[aria-selected="true"] {
+  color: var(--text-primary);
+}
+
+.cs-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-panel-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+.cs-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cs-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cs-stat-tile {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cs-stat-value {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.cs-code-box {
+  padding: 9px 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* Segmented toggle in ForkPanel */
+.cs-segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.cs-segmented-slider {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 2);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.cs-segmented-btn {
+  position: relative;
+  z-index: 1;
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 0.14s ease;
+}
+
+.cs-segmented-btn[aria-pressed="true"] {
+  color: var(--text-primary);
+}
+
+/* Patch Cards */
+.cs-patch-card {
+  padding: 9px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cs-panel-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+
+/* Semantic Drift Progress Bar */
+.cs-drift-track {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.cs-drift-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+}
+
+/* Native <dialog> Modal */
+.cs-dialog {
+  margin: auto;
+  max-width: 520px;
+  width: calc(100% - 32px);
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  padding: 0;
+  overflow: hidden;
+
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.18s ease-out,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    display 0.18s,
+    overlay 0.18s;
+  transition-behavior: allow-discrete;
+}
+
+.cs-dialog[open] {
+  opacity: 1;
+  transform: translateY(0);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.cs-dialog::backdrop {
+  background: rgba(24, 24, 27, 0.52);
+  opacity: 0;
+  transition: opacity 0.18s ease-out, display 0.18s, overlay 0.18s;
+  transition-behavior: allow-discrete;
+}
+
+.cs-dialog[open]::backdrop {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-dialog,
+  .cs-dialog::backdrop {
+    transform: none;
+    transition: opacity 0.1s ease, display 0.1s, overlay 0.1s;
+    transition-behavior: allow-discrete;
   }
 }

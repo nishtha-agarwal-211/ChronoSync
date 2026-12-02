@@ -42,16 +42,12 @@ export default class ErrorBoundary extends React.Component<
         <div
           role="alert"
           data-testid="panel-error-boundary"
+          className="cs-card"
           style={{
-            padding: "12px",
-            backgroundColor: "#fef2f2",
-            border: "1px solid #fca5a5",
-            borderRadius: "6px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "8px",
+            backgroundColor: "var(--danger-soft)",
+            borderColor: "var(--danger-border)",
+            color: "var(--danger)",
             fontSize: "13px",
-            color: "#991b1b",
           }}
         >
           <strong>
@@ -64,16 +60,11 @@ export default class ErrorBoundary extends React.Component<
             type="button"
             aria-label="Try again"
             onClick={this.handleReset}
+            className="cs-btn"
             style={{
               alignSelf: "flex-start",
-              padding: "6px 12px",
-              backgroundColor: "#ffffff",
-              color: "#991b1b",
-              border: "1px solid #fca5a5",
-              borderRadius: "6px",
-              fontSize: "12px",
-              fontWeight: 600,
-              cursor: "pointer",
+              borderColor: "var(--danger-border)",
+              color: "var(--danger)",
             }}
           >
             Try again
