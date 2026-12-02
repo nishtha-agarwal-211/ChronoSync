@@ -6,8 +6,8 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 
-# Install API dependencies
-RUN npm ci --workspace=apps/api --include-workspace-root
+# Install dependencies (skip postinstall until Prisma schema is copied)
+RUN npm ci --ignore-scripts
 
 # Copy API source and Prisma schema
 COPY apps/api ./apps/api
