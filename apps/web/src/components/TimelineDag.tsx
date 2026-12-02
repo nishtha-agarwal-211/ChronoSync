@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   ReactFlow,
   Background,
+  BackgroundVariant,
   Controls,
+  MarkerType,
   Position,
   type Node,
   type Edge,
@@ -17,7 +19,11 @@ import {
   getTimelineSource,
   type TimelineSource,
 } from "@/lib/getTimeline";
-import { getBranches, deriveFallbackBranches, type BranchListItem } from "@/lib/getBranches";
+import {
+  getBranches,
+  deriveFallbackBranches,
+  type BranchListItem,
+} from "@/lib/getBranches";
 import {
   exportTimeline,
   getExportFilename,
@@ -27,9 +33,13 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { subscribeToTimeline } from "@/lib/liveUpdates";
 import { buildTickMap, getTickDetails } from "@/lib/tickLookup";
 import mockTimeline from "@/mocks/timeline.json";
-import ForkPanel from "@/components/ForkPanel";
+import ForkPanel, { type ForkCreatedMeta } from "@/components/ForkPanel";
 import DiffInspector from "@/components/DiffInspector";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import ChronoNode, { type ChronoFlowNode } from "@/components/ChronoNode";
+import ThemeToggle from "@/components/ThemeToggle";
+import GuideModal from "@/components/GuideModal";
+import { useColorScheme } from "@/components/useColorScheme";
 
 export interface TimelineDagProps {
   timeline?: TimelineResponse;
@@ -42,56 +52,75 @@ export interface TimelineDagProps {
   snapshots_by_tick?: TimelineResponse["snapshots_by_tick"];
 }
 
-function getNodeStyle(
+const nodeTypes = {
+  chrono: ChronoNode,
+};
+
+function findSnapshotForNode(
+  node: TimelineNode | undefined,
+  snapshotsByTick: Record<string | number, TimelineSnapshot>,
+  primaryBranchId: string
+): TimelineSnapshot | undefined {
+  if (!node || !snapshotsByTick) return undefined;
+
+  const branchKey = `${node.branch_id}-${node.lamport_tick}`;
+  if (snapshotsByTick[branchKey]) {
+    return snapshotsByTick[branchKey];
+  }
+
+  for (const snap of Object.values(snapshotsByTick)) {
+    if (snap && snap.state_hash === node.state_hash) {
+      return snap;
+    }
+  }
+
+  if (node.branch_id === primaryBranchId) {
+    return (
+      snapshotsByTick[String(node.lamport_tick)] ??
+      snapshotsByTick[node.lamport_tick]
+    );
+  }
+
+  return undefined;
+}
+
+function getStepSummary(
   node: TimelineNode,
-  isSelected: boolean = false
-): React.CSSProperties {
-  const baseStyle: React.CSSProperties = {
-    padding: "10px 14px",
-    borderRadius: "8px",
-    fontSize: "12px",
-    fontWeight: 600,
-    textAlign: "center",
-    whiteSpace: "pre-line",
-    width: 120,
-    boxShadow: isSelected
-      ? "0 0 0 2px #2563eb, 0 4px 6px rgba(0,0,0,0.15)"
-      : "0 1px 3px rgba(0,0,0,0.1)",
-  };
-
-  const highlightBorder = isSelected ? "4px solid #2563eb" : undefined;
-
-  if (!node.gate_passed) {
-    return {
-      ...baseStyle,
-      background: "#ef4444",
-      backgroundColor: "#ef4444",
-      color: "#ffffff",
-      border: highlightBorder ?? "2px solid #b91c1c",
-    };
+  snapshot: TimelineSnapshot | undefined
+): string {
+  if (!snapshot) {
+    return node.gate_passed ? `Step T${node.lamport_tick}` : "Guardrail blocked";
   }
 
-  if (node.is_cached_cow) {
-    return {
-      ...baseStyle,
-      background: "#9ca3af",
-      backgroundColor: "#9ca3af",
-      color: "#1f2937",
-      border: highlightBorder ?? "2px solid #6b7280",
-    };
+  const rawOut = snapshot.llm_output?.trim() ?? "";
+  if (rawOut.length > 0 && !rawOut.startsWith("{")) {
+    return rawOut;
   }
 
-  return {
-    ...baseStyle,
-    background: "#ffffff",
-    backgroundColor: "#ffffff",
-    color: "#1f2937",
-    border: highlightBorder ?? "2px solid #cbd5e1",
-  };
+  if (snapshot.prompt_input?.trim()) {
+    return snapshot.prompt_input.trim();
+  }
+
+  if (rawOut.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(rawOut) as Record<string, unknown>;
+      if (typeof parsed.action === "string") {
+        return parsed.action.replace(/_/g, " ");
+      }
+      if (typeof parsed.strategy === "string") {
+        return parsed.strategy.replace(/_/g, " ");
+      }
+    } catch {
+      // Ignore invalid JSON
+    }
+  }
+
+  return `Step T${node.lamport_tick}`;
 }
 
 export default function TimelineDag(props: TimelineDagProps) {
   const [selectedTick, setSelectedTick] = useState<number>(0);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [resumedTicks, setResumedTicks] = useState<Record<number, boolean>>({});
   const [importError, setImportError] = useState<string | null>(null);
   const [diffLeftNode, setDiffLeftNode] = useState<TimelineNode | null>(null);
@@ -103,8 +132,13 @@ export default function TimelineDag(props: TimelineDagProps) {
   const [activeTab, setActiveTab] = useState<"details" | "fork" | "diff">(
     "details"
   );
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [copiedHash, setCopiedHash] = useState<boolean>(false);
+  const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrubStartRef = useRef<number | null>(null);
+  const { resolvedTheme } = useColorScheme();
 
   const initialTimeline =
     props.initialTimeline ??
@@ -138,7 +172,9 @@ export default function TimelineDag(props: TimelineDagProps) {
         const ticks = data.nodes.map((n) => n.lamport_tick);
         if (ticks.length > 0) {
           const minLoadedTick = Math.min(...ticks);
-          setSelectedTick((prev) => (ticks.includes(prev) ? prev : minLoadedTick));
+          setSelectedTick((prev) =>
+            ticks.includes(prev) ? prev : minLoadedTick
+          );
         }
         const branchList = await getBranches(data);
         if (isMounted) {
@@ -215,20 +251,51 @@ export default function TimelineDag(props: TimelineDagProps) {
   const snapshotsByTick =
     timeline?.snapshots_by_tick ?? props.snapshots_by_tick ?? {};
 
-  const primaryBranchId = timeline?.branch_info?.branch_id || selectedBranchId || "main";
+  const primaryBranchId =
+    timeline?.branch_info?.branch_id || selectedBranchId || "main";
 
-  const { minTick, maxTick } = useMemo(() => {
+  const { minTick, maxTick, primaryTicks } = useMemo(() => {
     const primaryNodes = timelineNodes.filter(
       (node) => node.branch_id === primaryBranchId
     );
-    const candidateNodes = primaryNodes.length > 0 ? primaryNodes : timelineNodes;
-    if (candidateNodes.length === 0) return { minTick: 0, maxTick: 0 };
-    const ticks = candidateNodes.map((n) => n.lamport_tick);
+    const candidateNodes =
+      primaryNodes.length > 0 ? primaryNodes : timelineNodes;
+    if (candidateNodes.length === 0) {
+      return { minTick: 0, maxTick: 0, primaryTicks: [] as number[] };
+    }
+    const ticks = Array.from(
+      new Set(candidateNodes.map((n) => n.lamport_tick))
+    ).sort((a, b) => a - b);
     return {
-      minTick: Math.min(...ticks),
-      maxTick: Math.max(...ticks),
+      minTick: ticks[0] ?? 0,
+      maxTick: ticks[ticks.length - 1] ?? 0,
+      primaryTicks: ticks,
     };
   }, [timelineNodes, primaryBranchId]);
+
+  const selectTickWithMeasure = useCallback((nextTick: number) => {
+    scrubStartRef.current =
+      typeof performance !== "undefined" ? performance.now() : null;
+    setSelectedTick(nextTick);
+    setSelectedNodeId(null);
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = window.setInterval(() => {
+      setSelectedTick((prev) => {
+        if (prev >= maxTick) {
+          setIsPlaying(false);
+          return prev;
+        }
+        scrubStartRef.current =
+          typeof performance !== "undefined" ? performance.now() : null;
+        return prev + 1;
+      });
+    }, 750);
+
+    return () => window.clearInterval(timer);
+  }, [isPlaying, maxTick]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -252,24 +319,20 @@ export default function TimelineDag(props: TimelineDagProps) {
 
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        scrubStartRef.current =
-          typeof performance !== "undefined" ? performance.now() : null;
-        setSelectedTick((prev) => Math.max(minTick, prev - 1));
+        setIsPlaying(false);
+        selectTickWithMeasure(Math.max(minTick, selectedTick - 1));
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        scrubStartRef.current =
-          typeof performance !== "undefined" ? performance.now() : null;
-        setSelectedTick((prev) => Math.min(maxTick, prev + 1));
+        setIsPlaying(false);
+        selectTickWithMeasure(Math.min(maxTick, selectedTick + 1));
       } else if (e.key === "Home") {
         e.preventDefault();
-        scrubStartRef.current =
-          typeof performance !== "undefined" ? performance.now() : null;
-        setSelectedTick(minTick);
+        setIsPlaying(false);
+        selectTickWithMeasure(minTick);
       } else if (e.key === "End") {
         e.preventDefault();
-        scrubStartRef.current =
-          typeof performance !== "undefined" ? performance.now() : null;
-        setSelectedTick(maxTick);
+        setIsPlaying(false);
+        selectTickWithMeasure(maxTick);
       }
     };
 
@@ -277,83 +340,128 @@ export default function TimelineDag(props: TimelineDagProps) {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [minTick, maxTick]);
+  }, [minTick, maxTick, selectedTick, selectTickWithMeasure]);
 
-  const nodes: Node[] = useMemo(() => {
-    const TICK_SPACING = 180;
+  const branchLaneMap = useMemo(() => {
+    const lanes = new Map<string, number>();
+    lanes.set(primaryBranchId, 0);
+    let nextLane = 1;
+    for (const node of timelineNodes) {
+      if (!lanes.has(node.branch_id)) {
+        lanes.set(node.branch_id, nextLane++);
+      }
+    }
+    return lanes;
+  }, [timelineNodes, primaryBranchId]);
+
+  const nodes: ChronoFlowNode[] = useMemo(() => {
+    const TICK_SPACING = 220;
+    const LANE_SPACING = 152;
     const START_X = 60;
-    const MAIN_Y = 100;
-    const FORK_Y = 260;
+    const START_Y = 82;
 
-    return timelineNodes.map((node) => {
+    return timelineNodes.map((node, index) => {
       const isPrimary = node.branch_id === primaryBranchId;
-      const isSelected = isPrimary && node.lamport_tick === selectedTick;
+      const isSelected = selectedNodeId
+        ? node.node_id === selectedNodeId
+        : isPrimary && node.lamport_tick === selectedTick;
       const isDiffLeft = diffLeftNode?.node_id === node.node_id;
       const isDiffRight = diffRightNode?.node_id === node.node_id;
+      const laneIndex = branchLaneMap.get(node.branch_id) ?? (isPrimary ? 0 : 1);
       const x = START_X + node.lamport_tick * TICK_SPACING;
-      const y = isPrimary ? MAIN_Y : FORK_Y;
-      const baseLabel = `T${node.lamport_tick}\n${node.agent_id}`;
+      const y = START_Y + laneIndex * LANE_SPACING;
+      const nodeSnap = findSnapshotForNode(node, snapshotsByTick, primaryBranchId);
+      const stepSummary = getStepSummary(node, nodeSnap);
 
       return {
         id: node.node_id,
+        type: "chrono",
         position: { x, y },
         data: {
           ...node,
-          label:
-            isDiffLeft || isDiffRight ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              >
-                <span>{baseLabel}</span>
-                <span
-                  data-testid={
-                    isDiffLeft && isDiffRight
-                      ? "diff-both-badge"
-                      : isDiffLeft
-                      ? "diff-left-badge"
-                      : "diff-right-badge"
-                  }
-                  style={{
-                    fontSize: "10px",
-                    fontWeight: 700,
-                    padding: "1px 6px",
-                    borderRadius: "4px",
-                    backgroundColor: "#1e293b",
-                    color: "#ffffff",
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  {isDiffLeft && isDiffRight
-                    ? "LEFT / RIGHT"
-                    : isDiffLeft
-                    ? "LEFT"
-                    : "RIGHT"}
-                </span>
-              </div>
-            ) : (
-              baseLabel
-            ),
+          isSelected,
+          isPrimaryBranch: isPrimary,
+          isDiffLeft,
+          isDiffRight,
+          stepSummary,
+          animDelayMs: index * 20,
         },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
-        style: getNodeStyle(node, isSelected),
         className: isSelected ? "selected-node highlighted-node" : undefined,
       };
     });
-  }, [timelineNodes, selectedTick, diffLeftNode, diffRightNode, primaryBranchId]);
+  }, [
+    timelineNodes,
+    selectedTick,
+    selectedNodeId,
+    diffLeftNode,
+    diffRightNode,
+    primaryBranchId,
+    branchLaneMap,
+    snapshotsByTick,
+  ]);
+
+  const nodeById = useMemo(() => {
+    const map = new Map<string, TimelineNode>();
+    for (const n of timelineNodes) {
+      map.set(n.node_id, n);
+    }
+    return map;
+  }, [timelineNodes]);
 
   const edges: Edge[] = useMemo(() => {
-    return timelineEdges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-    }));
-  }, [timelineEdges]);
+    const accentColor = resolvedTheme === "dark" ? "#14b8a6" : "#0f766e";
+    const forkColor = resolvedTheme === "dark" ? "#f59e0b" : "#b45309";
+    const dangerColor = resolvedTheme === "dark" ? "#f87171" : "#b91c1c";
+    const mutedColor = resolvedTheme === "dark" ? "#52525b" : "#a8a29e";
+
+    return timelineEdges.map((edge) => {
+      const sourceNode = nodeById.get(edge.source);
+      const targetNode = nodeById.get(edge.target);
+      const isForkEdge =
+        Boolean(targetNode && targetNode.branch_id !== primaryBranchId) ||
+        Boolean(
+          sourceNode &&
+            targetNode &&
+            sourceNode.branch_id !== targetNode.branch_id
+        );
+      const isDangerEdge = targetNode?.gate_passed === false;
+      const isActivePath =
+        !isForkEdge &&
+        !isDangerEdge &&
+        targetNode !== undefined &&
+        targetNode.lamport_tick <= selectedTick;
+
+      const edgeClass = isDangerEdge
+        ? "cs-edge-danger"
+        : isForkEdge
+        ? "cs-edge-fork"
+        : isActivePath
+        ? "cs-edge-active"
+        : "";
+
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        type: isForkEdge ? "smoothstep" : "default",
+        className: edgeClass || undefined,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 15,
+          height: 15,
+          color: isDangerEdge
+            ? dangerColor
+            : isForkEdge
+            ? forkColor
+            : isActivePath
+            ? accentColor
+            : mutedColor,
+        },
+      };
+    });
+  }, [timelineEdges, nodeById, primaryBranchId, selectedTick, resolvedTheme]);
 
   const tickMap = useMemo(
     () => buildTickMap(timelineNodes, snapshotsByTick, primaryBranchId),
@@ -361,12 +469,40 @@ export default function TimelineDag(props: TimelineDagProps) {
   );
 
   const selectedTickDetails = getTickDetails(tickMap, selectedTick);
-  const selectedNode = selectedTickDetails.node;
-  const snapshot = selectedTickDetails.snapshot;
+  const explicitNode = selectedNodeId ? nodeById.get(selectedNodeId) : undefined;
+  const selectedNode = explicitNode ?? selectedTickDetails.node;
+  const snapshot = explicitNode
+    ? findSnapshotForNode(explicitNode, snapshotsByTick, primaryBranchId)
+    : selectedTickDetails.snapshot;
+  const activeStepSummary = selectedNode
+    ? getStepSummary(selectedNode, snapshot)
+    : `Tick T${selectedTick}`;
+
+  const firstFailedNode = useMemo(
+    () =>
+      timelineNodes.find(
+        (n) => n.branch_id === primaryBranchId && n.gate_passed === false
+      ) ?? timelineNodes.find((n) => n.gate_passed === false),
+    [timelineNodes, primaryBranchId]
+  );
+
+  const forkComparisonPair = useMemo(() => {
+    const forkNodes = timelineNodes.filter((n) => n.branch_id !== primaryBranchId);
+    if (forkNodes.length === 0) return null;
+    const targetFork =
+      forkNodes.find((n) => n.lamport_tick === (firstFailedNode?.lamport_tick ?? -1)) ??
+      forkNodes[0];
+    const matchingPrimary =
+      timelineNodes.find(
+        (n) =>
+          n.branch_id === primaryBranchId &&
+          n.lamport_tick === targetFork.lamport_tick
+      ) ?? timelineNodes.find((n) => n.branch_id === primaryBranchId);
+    if (!matchingPrimary) return null;
+    return { left: matchingPrimary, right: targetFork };
+  }, [timelineNodes, primaryBranchId, firstFailedNode]);
   const isTimelineLoaded = Boolean(timeline && timeline.branch_info);
-  const exportFilename = isTimelineLoaded
-    ? getExportFilename(timeline)
-    : null;
+  const exportFilename = isTimelineLoaded ? getExportFilename(timeline) : null;
   const showGuardrailBanner =
     selectedNode?.gate_passed === false && !resumedTicks[selectedTick];
   const bannerLlmOutput =
@@ -375,13 +511,33 @@ export default function TimelineDag(props: TimelineDagProps) {
     snapshot?.llm_output ??
     "";
 
+  const branchSummary = useMemo(() => {
+    const branchNodes = timelineNodes.filter(
+      (n) => n.branch_id === primaryBranchId
+    );
+    const totalTokens = branchNodes.reduce(
+      (sum, n) => sum + (n.is_cached_cow ? 0 : n.token_cost ?? 0),
+      0
+    );
+    const cachedCount = branchNodes.filter((n) => n.is_cached_cow).length;
+    return {
+      stepCount: branchNodes.length,
+      totalTokens,
+      cachedCount,
+    };
+  }, [timelineNodes, primaryBranchId]);
+
   const onNodeClick = (_: React.MouseEvent, node: Node) => {
+    setIsPlaying(false);
     const clickedNode =
       timelineNodes.find((n) => n.node_id === node.id) ??
       (node.data as unknown as TimelineNode);
     const tick = clickedNode?.lamport_tick;
     if (typeof tick === "number") {
+      scrubStartRef.current =
+        typeof performance !== "undefined" ? performance.now() : null;
       setSelectedTick(tick);
+      setSelectedNodeId(clickedNode.node_id ?? null);
     }
 
     if (clickedNode?.state_hash) {
@@ -395,38 +551,42 @@ export default function TimelineDag(props: TimelineDagProps) {
   };
 
   const handleBranchChange = async (nextBranchId: string) => {
+    setIsPlaying(false);
     setIsTimelineLoading(true);
     setTimelineError(null);
+    setImportError(null);
     try {
       const data = await getTimeline(nextBranchId);
       setSelectedBranchId(nextBranchId);
       setTimeline(data);
       setTimelineSource(getTimelineSource(data) ?? "mock");
       setResumedTicks({});
+      setSelectedNodeId(null);
       setDiffLeftNode(null);
       setDiffRightNode(null);
 
       const availableTicks = data.nodes.map((n) => n.lamport_tick);
-      const fallbackTick = availableTicks.length > 0 ? Math.min(...availableTicks) : 0;
+      const fallbackTick =
+        availableTicks.length > 0 ? Math.min(...availableTicks) : 0;
       setSelectedTick((prev) =>
         availableTicks.includes(prev) ? prev : fallbackTick
       );
 
       const branchList = await getBranches(data);
-      const hasBranch = branchList.some((b) => b.branch_id === nextBranchId);
-      setBranches(
-        hasBranch
-          ? branchList
-          : [
-              ...branchList,
-              {
-                branch_id: nextBranchId,
-                name: data.branch_info?.name || nextBranchId,
-                parent_branch_id: data.branch_info?.parent_branch_id ?? null,
-                fork_lamport_tick: data.branch_info?.fork_lamport_tick ?? null,
-              },
-            ]
-      );
+      setBranches((prev) => {
+        const merged = new Map<string, BranchListItem>();
+        for (const b of prev) merged.set(b.branch_id, b);
+        for (const b of branchList) merged.set(b.branch_id, b);
+        if (!merged.has(nextBranchId)) {
+          merged.set(nextBranchId, {
+            branch_id: nextBranchId,
+            name: data.branch_info?.name || nextBranchId,
+            parent_branch_id: data.branch_info?.parent_branch_id ?? null,
+            fork_lamport_tick: data.branch_info?.fork_lamport_tick ?? null,
+          });
+        }
+        return Array.from(merged.values());
+      });
     } catch (err) {
       setTimelineError(
         err instanceof Error
@@ -438,12 +598,150 @@ export default function TimelineDag(props: TimelineDagProps) {
     }
   };
 
+  const handleForked = async (newBranchId: string, meta?: ForkCreatedMeta) => {
+    setTimelineError(null);
+    setImportError(null);
+
+    if (!meta || meta.response.source === "api") {
+      await handleBranchChange(newBranchId);
+      return;
+    }
+
+    // Offline / mock mode: construct a local CoW-forked branch in IndexedDB and state
+    const parentId = meta.parentBranchId || primaryBranchId;
+    const forkTick = meta.forkTick;
+    const parentNodes = timelineNodes
+      .filter((n) => n.branch_id === parentId && n.lamport_tick < forkTick)
+      .sort((a, b) => a.lamport_tick - b.lamport_tick);
+
+    const prefixNodes: TimelineNode[] = parentNodes.map((n) => ({
+      ...n,
+      node_id: `${newBranchId}-cow-${n.lamport_tick}`,
+      branch_id: newBranchId,
+      is_cached_cow: true,
+    }));
+
+    const parentTickNode = timelineNodes.find(
+      (n) => n.branch_id === parentId && n.lamport_tick === forkTick
+    );
+    const parentTickSnap = findSnapshotForNode(
+      parentTickNode,
+      snapshotsByTick,
+      parentId
+    );
+    const baseBlob =
+      meta.editedState ??
+      (typeof parentTickSnap?.memory_blob_json === "object" &&
+      parentTickSnap.memory_blob_json !== null
+        ? {
+            ...(parentTickSnap.memory_blob_json as Record<string, unknown>),
+            branch: newBranchId,
+            gate_passed: true,
+          }
+        : { step: forkTick, branch: newBranchId, gate_passed: true });
+
+    const newHash = `fork-${forkTick}-${Math.abs(
+      Array.from(`${newBranchId}:${meta.editedPrompt ?? ""}`).reduce(
+        (acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0,
+        7
+      )
+    )
+      .toString(16)
+      .slice(0, 6)}`;
+
+    const forkedNode: TimelineNode = {
+      node_id: `node-${newBranchId}-${forkTick}`,
+      branch_id: newBranchId,
+      lamport_tick: forkTick,
+      agent_id: meta.agentId || parentTickNode?.agent_id || "agent-1",
+      state_hash: newHash,
+      token_cost: parentTickNode?.token_cost ?? 180,
+      is_cached_cow: false,
+      gate_passed: true,
+    };
+
+    const nextSnapshots: TimelineResponse["snapshots_by_tick"] = {
+      ...snapshotsByTick,
+    };
+    for (const pNode of parentNodes) {
+      const snap = findSnapshotForNode(pNode, snapshotsByTick, parentId);
+      if (snap) {
+        nextSnapshots[String(pNode.lamport_tick)] = snap;
+      }
+    }
+    const forkedSnap = {
+      state_hash: newHash,
+      prompt_input:
+        meta.editedPrompt ??
+        parentTickSnap?.prompt_input ??
+        `Forked at T${forkTick}`,
+      llm_output: meta.editedPrompt
+        ? `Forked branch "${newBranchId}" with updated prompt`
+        : `Forked branch "${newBranchId}" with edited state JSON`,
+      memory_blob_json: baseBlob,
+    };
+    nextSnapshots[String(forkTick)] = forkedSnap;
+    nextSnapshots[`${newBranchId}-${forkTick}`] = forkedSnap;
+
+    const branchNodes = [...prefixNodes, forkedNode];
+    const branchEdges = branchNodes.slice(1).map((n, idx) => ({
+      id: `edge-${newBranchId}-${branchNodes[idx].lamport_tick}-${n.lamport_tick}`,
+      source: branchNodes[idx].node_id,
+      target: n.node_id,
+    }));
+
+    const localForkTimeline: TimelineResponse = {
+      branch_info: {
+        branch_id: newBranchId,
+        name: newBranchId,
+        parent_branch_id: parentId,
+        fork_lamport_tick: forkTick,
+        locked_prng_seed: timeline.branch_info?.locked_prng_seed ?? 1337,
+      },
+      nodes: branchNodes,
+      edges: branchEdges,
+      snapshots_by_tick: nextSnapshots,
+    };
+
+    try {
+      await saveTimeline(newBranchId, localForkTimeline);
+    } catch {
+      // IndexedDB unavailable; keep in-memory state
+    }
+
+    setBranches((prev) =>
+      prev.some((b) => b.branch_id === newBranchId)
+        ? prev
+        : [
+            ...prev,
+            {
+              branch_id: newBranchId,
+              name: newBranchId,
+              parent_branch_id: parentId,
+              fork_lamport_tick: forkTick,
+            },
+          ]
+    );
+    setSelectedBranchId(newBranchId);
+    setTimeline(localForkTimeline);
+    setTimelineSource("cache");
+    setResumedTicks({});
+    setDiffLeftNode(null);
+    setDiffRightNode(null);
+    setSelectedTick(forkTick);
+    setSelectedNodeId(forkedNode.node_id);
+  };
+
   const applyImportedTimeline = async (imported: TimelineResponse) => {
+    setIsPlaying(false);
+    setTimelineError(null);
+    setImportError(null);
     const importedBranchId = imported.branch_info?.branch_id || "main";
     setTimeline(imported);
     setSelectedBranchId(importedBranchId);
     setBranches(deriveFallbackBranches(imported));
     setResumedTicks({});
+    setSelectedNodeId(null);
     setDiffLeftNode(null);
     setDiffRightNode(null);
     const primaryNodes = imported.nodes.filter(
@@ -482,6 +780,7 @@ export default function TimelineDag(props: TimelineDagProps) {
 
   const handleLoadDemo = async () => {
     setImportError(null);
+    setTimelineError(null);
     try {
       const res = await fetchWithTimeout("/samples/demo.chronosync.json");
       if (!res.ok) {
@@ -500,329 +799,426 @@ export default function TimelineDag(props: TimelineDagProps) {
     }
   };
 
+  const handleCopyHash = async () => {
+    const hashValue = selectedNode?.state_hash ?? snapshot?.state_hash;
+    if (
+      !hashValue ||
+      typeof navigator === "undefined" ||
+      !navigator.clipboard
+    ) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(hashValue);
+      setCopiedHash(true);
+      window.setTimeout(() => setCopiedHash(false), 1400);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleCompareWithPrevious = () => {
+    if (!selectedNode) return;
+    const prevNode =
+      timelineNodes.find(
+        (n) =>
+          n.branch_id === primaryBranchId &&
+          n.lamport_tick === selectedNode.lamport_tick - 1
+      ) ?? selectedNode;
+    setDiffLeftNode(prevNode);
+    setDiffRightNode(selectedNode);
+    setActiveTab("diff");
+  };
+
+  const activeTabIndex =
+    activeTab === "details" ? 0 : activeTab === "fork" ? 1 : 2;
+
+  const sourceBadgeClass =
+    timelineSource === "live"
+      ? "cs-badge cs-badge-live"
+      : timelineSource === "cache"
+      ? "cs-badge cs-badge-cache"
+      : "cs-badge";
+
+  const sourceTooltip =
+    timelineSource === "live"
+      ? "Connected to ChronoSync API (:8000)"
+      : timelineSource === "cache"
+      ? "Loaded from browser IndexedDB cache / imported fixture"
+      : "Bundled offline fixture";
+
   return (
     <div className="timeline-layout">
       <div className="timeline-main-pane">
-        <div
-          data-testid="timeline-toolbar"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "8px",
-            padding: "8px 16px",
-            backgroundColor: "#f8fafc",
-            borderBottom: "1px solid #e2e8f0",
-          }}
-        >
-          <select
-            data-testid="branch-selector"
-            aria-label="Select branch"
-            value={selectedBranchId}
-            onChange={(e) => handleBranchChange(e.target.value)}
-            style={{
-              padding: "6px 10px",
-              backgroundColor: "#ffffff",
-              color: "#1f2937",
-              border: "1px solid #cbd5e1",
-              borderRadius: "6px",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            {branches.map((branch) => (
-              <option key={branch.branch_id} value={branch.branch_id}>
-                {branch.name || branch.branch_id}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            data-testid="export-button"
-            aria-label="Export"
-            disabled={!isTimelineLoaded}
-            title={
-              exportFilename
-                ? `Download ${exportFilename}`
-                : "No timeline loaded"
-            }
-            onClick={() => {
-              if (isTimelineLoaded) {
-                exportTimeline(timeline);
-              }
-            }}
-            style={{
-              padding: "6px 12px",
-              backgroundColor: "#ffffff",
-              color: "#1f2937",
-              border: "1px solid #cbd5e1",
-              borderRadius: "6px",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: isTimelineLoaded ? "pointer" : "not-allowed",
-              opacity: isTimelineLoaded ? 1 : 0.5,
-            }}
-          >
-            Export
-          </button>
-          {exportFilename && (
+        {/* Top Studio Toolbar */}
+        <header data-testid="timeline-toolbar" className="cs-toolbar">
+          <div className="cs-toolbar-group">
+            <div className="cs-brand">
+              <div className="cs-brand-mark" aria-hidden="true">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <polyline points="12 7 12 12 15.5 14" />
+                </svg>
+              </div>
+              <span className="cs-brand-title">ChronoSync</span>
+            </div>
+
+            <select
+              data-testid="branch-selector"
+              aria-label="Select branch"
+              className="cs-select"
+              value={selectedBranchId}
+              onChange={(e) => handleBranchChange(e.target.value)}
+            >
+              {branches.map((branch) => (
+                <option key={branch.branch_id} value={branch.branch_id}>
+                  {branch.name || branch.branch_id}
+                </option>
+              ))}
+            </select>
+
+            {timeline.branch_info?.parent_branch_id && (
+              <span className="cs-badge cs-badge-fork">
+                ← {timeline.branch_info.parent_branch_id} @ T
+                {timeline.branch_info.fork_lamport_tick ?? 0}
+              </span>
+            )}
+
             <span
-              data-testid="export-filename"
-              style={{
-                fontSize: "12px",
-                color: "#475569",
-                fontFamily: "monospace",
-              }}
+              data-testid="timeline-source-badge"
+              className={sourceBadgeClass}
+              title={sourceTooltip}
             >
-              {exportFilename}
+              {timelineSource === "live"
+                ? "Live API"
+                : timelineSource === "cache"
+                ? "Cached"
+                : "Mock data"}
             </span>
-          )}
-          <button
-            type="button"
-            data-testid="import-button"
-            aria-label="Import"
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              padding: "6px 12px",
-              backgroundColor: "#ffffff",
-              color: "#1f2937",
-              border: "1px solid #cbd5e1",
-              borderRadius: "6px",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Import
-          </button>
-          <button
-            type="button"
-            data-testid="load-demo-button"
-            aria-label="Load demo"
-            onClick={handleLoadDemo}
-            style={{
-              padding: "6px 12px",
-              backgroundColor: "#ffffff",
-              color: "#1f2937",
-              border: "1px solid #cbd5e1",
-              borderRadius: "6px",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Load demo
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.chronosync.json,application/json"
-            aria-label="Import timeline fixture file"
-            data-testid="import-file-input"
-            onChange={handleImportFile}
-            style={{ display: "none" }}
-          />
-          <span
-            data-testid="timeline-source-badge"
-            style={{
-              padding: "3px 8px",
-              borderRadius: "9999px",
-              fontSize: "12px",
-              fontWeight: 600,
-              backgroundColor:
-                timelineSource === "live"
-                  ? "#dcfce7"
-                  : timelineSource === "cache"
-                  ? "#dbeafe"
-                  : "#f1f5f9",
-              color:
-                timelineSource === "live"
-                  ? "#166534"
-                  : timelineSource === "cache"
-                  ? "#1e40af"
-                  : "#475569",
-              border:
-                timelineSource === "live"
-                  ? "1px solid #86efac"
-                  : timelineSource === "cache"
-                  ? "1px solid #93c5fd"
-                  : "1px solid #cbd5e1",
-            }}
-          >
-            {timelineSource === "live"
-              ? "Live API"
-              : timelineSource === "cache"
-              ? "Cached"
-              : "Mock data"}
-          </span>
-          {isLiveConnected && (
-            <span
-              data-testid="live-dot"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                fontSize: "12px",
-                fontWeight: 600,
-                color: "#166534",
-              }}
-            >
-              <span
-                style={{
-                  width: "8px",
-                  height: "8px",
-                  borderRadius: "9999px",
-                  backgroundColor: "#22c55e",
-                  display: "inline-block",
-                }}
-              />
-              Live
-            </span>
-          )}
-          <span
-            data-testid="scrub-latency"
-            style={{
-              padding: "3px 8px",
-              borderRadius: "4px",
-              fontSize: "12px",
-              fontWeight: 600,
-              fontFamily: "monospace",
-              backgroundColor:
-                scrubMs === null || scrubMs < 16 ? "#dcfce7" : "#fef3c7",
-              color:
-                scrubMs === null || scrubMs < 16 ? "#166534" : "#92400e",
-            }}
-          >
-            Scrub: {(scrubMs ?? 0).toFixed(1)} ms
-          </span>
-          {isTimelineLoading && (
-            <span
-              data-testid="timeline-loading"
-              style={{
-                fontSize: "12px",
-                color: "#475569",
-                fontWeight: 500,
-              }}
-            >
-              Loading timeline...
-            </span>
-          )}
-          {timelineError && (
-            <div
-              role="alert"
-              aria-label="Timeline error"
-              data-testid="timeline-error"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "4px 10px",
-                backgroundColor: "#fef2f2",
-                border: "1px solid #fca5a5",
-                borderRadius: "6px",
-                fontSize: "13px",
-                color: "#dc2626",
-                fontWeight: 500,
-              }}
-            >
-              <span>{timelineError}</span>
+
+            {isLiveConnected && (
+              <span data-testid="live-dot" className="cs-live-indicator">
+                <span className="cs-live-dot-circle" aria-hidden="true" />
+                Live
+              </span>
+            )}
+          </div>
+
+          <div className="cs-toolbar-group">
+            <div className="cs-segmented-toolbar">
               <button
                 type="button"
-                aria-label="Dismiss error"
-                data-testid="dismiss-timeline-error"
-                onClick={() => setTimelineError(null)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "#991b1b",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontSize: "14px",
-                  lineHeight: 1,
-                  padding: "0 2px",
+                data-testid="load-demo-button"
+                aria-label="Load demo"
+                className="cs-btn"
+                onClick={handleLoadDemo}
+                title="Load 12-step demo run"
+              >
+                Load demo
+              </button>
+
+              <button
+                type="button"
+                data-testid="import-button"
+                aria-label="Import"
+                className="cs-btn"
+                onClick={() => fileInputRef.current?.click()}
+                title="Import .chronosync.json"
+              >
+                Import
+              </button>
+
+              <button
+                type="button"
+                data-testid="export-button"
+                aria-label="Export"
+                className="cs-btn"
+                disabled={!isTimelineLoaded}
+                title={
+                  exportFilename
+                    ? `Download ${exportFilename}`
+                    : "No timeline loaded"
+                }
+                onClick={() => {
+                  if (isTimelineLoaded) {
+                    exportTimeline(timeline);
+                  }
                 }}
               >
-                ×
+                Export
               </button>
             </div>
-          )}
-          {importError && (
+
+            {exportFilename && (
+              <span
+                data-testid="export-filename"
+                className="cs-mono"
+                style={{
+                  fontSize: "11px",
+                  color: "var(--text-muted)",
+                  maxWidth: "145px",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+                title={exportFilename}
+              >
+                {exportFilename}
+              </span>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.chronosync.json,application/json"
+              aria-label="Import timeline fixture file"
+              data-testid="import-file-input"
+              onChange={handleImportFile}
+              style={{ display: "none" }}
+            />
+
             <span
-              role="alert"
-              data-testid="import-error"
-              style={{
-                fontSize: "13px",
-                color: "#dc2626",
-                fontWeight: 500,
-              }}
+              data-testid="scrub-latency"
+              className={`cs-badge cs-mono ${
+                scrubMs === null || scrubMs < 16
+                  ? "cs-badge-live"
+                  : "cs-badge-warn"
+              }`}
+              title="Scrub lookup latency (target < 16 ms)"
             >
-              {importError}
+              Scrub: {(scrubMs ?? 0).toFixed(1)} ms
             </span>
-          )}
-          {(diffLeftNode || diffRightNode) && (
+
+            {isTimelineLoading && (
+              <span
+                data-testid="timeline-loading"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: "12px",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <span className="cs-spinner" aria-hidden="true" />
+                Loading timeline...
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="cs-btn cs-btn-icon"
+              onClick={() => setIsGuideOpen(true)}
+              aria-label="Shortcuts and concepts"
+              title="Shortcuts & concepts"
+            >
+              ?
+            </button>
+
+            <ThemeToggle />
+          </div>
+
+          {(timelineError || importError || diffLeftNode || diffRightNode) && (
             <div
-              data-testid="diff-selection-labels"
               style={{
-                marginLeft: "auto",
+                width: "100%",
                 display: "flex",
+                flexWrap: "wrap",
                 alignItems: "center",
                 gap: "8px",
-                fontSize: "12px",
-                color: "#334155",
+                paddingTop: "6px",
+                borderTop: "1px solid var(--border-subtle)",
               }}
             >
-              {diffLeftNode && (
-                <span
-                  data-testid="diff-left-label"
-                  style={{
-                    padding: "2px 8px",
-                    backgroundColor: "#e2e8f0",
-                    borderRadius: "4px",
-                    fontWeight: 600,
-                  }}
+              {timelineError && (
+                <div
+                  role="alert"
+                  aria-label="Timeline error"
+                  data-testid="timeline-error"
+                  className="cs-badge cs-badge-danger"
+                  style={{ gap: "8px", padding: "3px 9px" }}
                 >
-                  Left: T{diffLeftNode.lamport_tick} ({diffLeftNode.state_hash})
-                </span>
+                  <span>{timelineError}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss error"
+                    data-testid="dismiss-timeline-error"
+                    onClick={() => setTimelineError(null)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "inherit",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      lineHeight: 1,
+                      padding: "0 2px",
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
               )}
-              {diffRightNode && (
-                <span
-                  data-testid="diff-right-label"
+
+              {importError && (
+                <div
+                  role="alert"
+                  data-testid="import-error"
+                  className="cs-badge cs-badge-danger"
+                  style={{ gap: "8px", padding: "3px 9px" }}
+                >
+                  <span>{importError}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss import error"
+                    onClick={() => setImportError(null)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "inherit",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      lineHeight: 1,
+                      padding: "0 2px",
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
+              {(diffLeftNode || diffRightNode) && (
+                <div
+                  data-testid="diff-selection-labels"
                   style={{
-                    padding: "2px 8px",
-                    backgroundColor: "#e2e8f0",
-                    borderRadius: "4px",
-                    fontWeight: 600,
+                    marginLeft: "auto",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "12px",
                   }}
                 >
-                  Right: T{diffRightNode.lamport_tick} ({diffRightNode.state_hash})
-                </span>
+                  <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>
+                    Compare:
+                  </span>
+                  {diffLeftNode && (
+                    <span
+                      data-testid="diff-left-label"
+                      className="cs-badge cs-badge-cache cs-mono"
+                    >
+                      Left: T{diffLeftNode.lamport_tick} (
+                      {diffLeftNode.state_hash.slice(0, 8)})
+                    </span>
+                  )}
+                  {diffRightNode && (
+                    <span
+                      data-testid="diff-right-label"
+                      className="cs-badge cs-badge-fork cs-mono"
+                    >
+                      Right: T{diffRightNode.lamport_tick} (
+                      {diffRightNode.state_hash.slice(0, 8)})
+                    </span>
+                  )}
+                  {diffLeftNode && diffRightNode && (
+                    <button
+                      type="button"
+                      className="cs-btn cs-btn-primary"
+                      style={{
+                        minHeight: "24px",
+                        padding: "2px 9px",
+                        fontSize: "11.5px",
+                      }}
+                      onClick={() => setActiveTab("diff")}
+                    >
+                      Inspect Diff
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="cs-btn"
+                    style={{
+                      minHeight: "24px",
+                      padding: "2px 8px",
+                      fontSize: "11.5px",
+                    }}
+                    onClick={() => {
+                      setDiffLeftNode(null);
+                      setDiffRightNode(null);
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
               )}
             </div>
           )}
-        </div>
+        </header>
+
+        {/* Live Step Narrative Bar */}
+        {isTimelineLoaded && (
+          <div className="cs-story-bar">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              <span className="cs-badge cs-mono">
+                T{selectedNode?.lamport_tick ?? selectedTick} ·{" "}
+                {selectedNode?.branch_id ?? primaryBranchId}
+              </span>
+              <span
+                style={{
+                  fontWeight: 500,
+                  color: "var(--text-primary)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+                title={activeStepSummary}
+              >
+                {activeStepSummary}
+              </span>
+            </div>
+
+            {forkComparisonPair && (
+              <button
+                type="button"
+                className="cs-btn"
+                style={{ minHeight: "26px", padding: "2px 9px", fontSize: "11.5px" }}
+                onClick={() => {
+                  setDiffLeftNode(forkComparisonPair.left);
+                  setDiffRightNode(forkComparisonPair.right);
+                  setActiveTab("diff");
+                }}
+              >
+                Compare {forkComparisonPair.left.branch_id} vs{" "}
+                {forkComparisonPair.right.branch_id} @ T
+                {forkComparisonPair.right.lamport_tick}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Guardrail Failure Banner */}
         {showGuardrailBanner && (
           <div
             role="alert"
             aria-label="Guardrail failure banner"
             data-testid="guardrail-banner"
-            style={{
-              backgroundColor: "#dc2626",
-              color: "#ffffff",
-              borderBottom: "2px solid #991b1b",
-              padding: "12px 20px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "16px",
-              fontSize: "14px",
-            }}
+            className="cs-guardrail-banner"
           >
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "4px",
+                gap: "3px",
                 minWidth: 0,
               }}
             >
@@ -832,8 +1228,8 @@ export default function TimelineDag(props: TimelineDagProps) {
               {bannerLlmOutput && (
                 <span
                   style={{
-                    fontSize: "13px",
-                    color: "#fee2e2",
+                    fontSize: "12.5px",
+                    color: "rgba(255, 255, 255, 0.92)",
                     wordBreak: "break-word",
                   }}
                 >
@@ -841,56 +1237,121 @@ export default function TimelineDag(props: TimelineDagProps) {
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              aria-label="Resume"
-              data-testid="resume-button"
-              onClick={() =>
-                setResumedTicks((prev) => ({
-                  ...prev,
-                  [selectedTick]: true,
-                }))
-              }
-              style={{
-                padding: "6px 14px",
-                backgroundColor: "#ffffff",
-                color: "#991b1b",
-                border: "1px solid #fca5a5",
-                borderRadius: "6px",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              Resume
-            </button>
+            <div className="cs-guardrail-actions">
+              <button
+                type="button"
+                className="cs-btn"
+                style={{
+                  background: "rgba(255,255,255,0.16)",
+                  color: "#ffffff",
+                  borderColor: "rgba(255,255,255,0.35)",
+                }}
+                onClick={() => setActiveTab("fork")}
+              >
+                Fork &amp; Fix
+              </button>
+              <button
+                type="button"
+                aria-label="Resume"
+                data-testid="resume-button"
+                className="cs-btn"
+                style={{
+                  background: "#ffffff",
+                  color: "#991b1b",
+                  borderColor: "#ffffff",
+                }}
+                onClick={() =>
+                  setResumedTicks((prev) => ({
+                    ...prev,
+                    [selectedTick]: true,
+                  }))
+                }
+              >
+                Resume
+              </button>
+            </div>
           </div>
         )}
-        <div
-          style={{
-            flex: 1,
-            width: "100%",
-            minHeight: 0,
-            position: "relative",
-          }}
-        >
+
+        {/* Interactive DAG Viewport */}
+        <div className="cs-dag-viewport">
+          {isTimelineLoaded && nodes.length > 0 && (
+            <div className="cs-dag-legend" aria-label="Graph legend">
+              <span className="cs-legend-item">
+                <span
+                  className="cs-legend-swatch"
+                  style={{
+                    background: "var(--cow-bg)",
+                    border: "1px dashed var(--cow-border)",
+                  }}
+                />
+                CoW Cached
+              </span>
+              <span className="cs-legend-item">
+                <span
+                  className="cs-legend-swatch"
+                  style={{
+                    background: "var(--bg-surface)",
+                    border: "1.5px solid var(--success)",
+                  }}
+                />
+                Executed
+              </span>
+              <span className="cs-legend-item">
+                <span
+                  className="cs-legend-swatch"
+                  style={{ background: "var(--danger)" }}
+                />
+                Blocked
+              </span>
+              <span className="cs-legend-item">
+                <span
+                  className="cs-legend-swatch"
+                  style={{ background: "var(--fork)" }}
+                />
+                Fork
+              </span>
+              <span
+                className="cs-legend-item cs-mono"
+                style={{
+                  paddingLeft: "8px",
+                  borderLeft: "1px solid var(--border-subtle)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                {branchSummary.stepCount} steps · {branchSummary.cachedCount}{" "}
+                cached · {branchSummary.totalTokens} tok
+              </span>
+            </div>
+          )}
+
           {!isTimelineLoaded ? (
             <div
               data-testid="empty-timeline-message"
               style={{
                 height: "100%",
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
+                gap: "12px",
                 padding: "24px",
-                color: "#475569",
+                color: "var(--text-secondary)",
                 fontSize: "14px",
                 textAlign: "center",
               }}
             >
-              No timeline loaded. Import a fixture or click Load demo to inspect
-              a run.
+              <p>
+                No timeline loaded. Import a fixture or click Load demo to
+                inspect a run.
+              </p>
+              <button
+                type="button"
+                className="cs-btn cs-btn-primary"
+                onClick={handleLoadDemo}
+              >
+                Load demo
+              </button>
             </div>
           ) : nodes.length === 0 ? (
             <div
@@ -901,7 +1362,7 @@ export default function TimelineDag(props: TimelineDagProps) {
                 alignItems: "center",
                 justifyContent: "center",
                 padding: "24px",
-                color: "#475569",
+                color: "var(--text-secondary)",
                 fontSize: "14px",
                 textAlign: "center",
               }}
@@ -912,75 +1373,173 @@ export default function TimelineDag(props: TimelineDagProps) {
             <ReactFlow
               nodes={nodes}
               edges={edges}
+              nodeTypes={nodeTypes}
               onNodeClick={onNodeClick}
               fitView
+              fitViewOptions={{ padding: 0.25 }}
+              minZoom={0.35}
+              maxZoom={1.75}
             >
-              <Background />
-              <Controls />
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={22}
+                size={1.2}
+                color={resolvedTheme === "dark" ? "#2c2c33" : "#d5d2c8"}
+              />
+              <Controls showInteractive={false} />
             </ReactFlow>
           )}
         </div>
 
-        <div
-          style={{
-            padding: "16px 24px",
-            borderTop: "1px solid #e2e8f0",
-            backgroundColor: "#ffffff",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "16px",
-          }}
-        >
-          <input
-            type="range"
-            min={minTick}
-            max={maxTick}
-            step={1}
-            value={selectedTick}
-            onChange={(e) => {
-              scrubStartRef.current =
-                typeof performance !== "undefined" ? performance.now() : null;
-              setSelectedTick(Number(e.target.value));
-            }}
-            aria-label="Timeline scrubber"
-            style={{ flex: 1, cursor: "pointer" }}
-          />
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: "14px",
-              color: "#1f2937",
-              minWidth: "48px",
-            }}
-          >
-            Tick: <span>{selectedTick}</span>
-          </span>
-          <span
-            style={{
-              fontSize: "12px",
-              color: "#64748b",
-            }}
-          >
-            Use arrow keys to scrub
-          </span>
+        {/* Bottom Timeline Ruler Dock */}
+        <div className="cs-scrubber-dock">
+          {primaryTicks.length > 0 && (
+            <div
+              className="cs-tick-track"
+              role="group"
+              aria-label="Quick tick selector"
+            >
+              {primaryTicks.map((t) => {
+                const tickNode = tickMap.get(t)?.node;
+                const isActive = t === selectedTick;
+                const isFailed = tickNode?.gate_passed === false;
+                const isCow = tickNode?.is_cached_cow === true;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      selectTickWithMeasure(t);
+                    }}
+                    className={[
+                      "cs-tick-pip",
+                      isCow ? "cs-tick-pip--cow" : "",
+                      isFailed ? "cs-tick-pip--failed" : "",
+                      isActive ? "cs-tick-pip--active" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    title={`T${t}${
+                      isFailed
+                        ? " (Guardrail Failed)"
+                        : isCow
+                        ? " (CoW Cached)"
+                        : ""
+                    }`}
+                  >
+                    T{t}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="cs-scrubber-controls">
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <button
+                type="button"
+                className="cs-btn cs-btn-icon"
+                aria-label="Previous tick"
+                disabled={selectedTick <= minTick}
+                onClick={() => {
+                  setIsPlaying(false);
+                  selectTickWithMeasure(Math.max(minTick, selectedTick - 1));
+                }}
+                title="Previous tick (←)"
+              >
+                ‹
+              </button>
+
+              <button
+                type="button"
+                className={`cs-btn ${isPlaying ? "cs-btn-primary" : ""}`}
+                aria-label={isPlaying ? "Pause timeline" : "Play timeline"}
+                onClick={() => {
+                  if (!isPlaying && selectedTick >= maxTick) {
+                    selectTickWithMeasure(minTick);
+                  }
+                  setIsPlaying((prev) => !prev);
+                }}
+                title={isPlaying ? "Pause playback" : "Play across ticks"}
+              >
+                {isPlaying ? "Pause" : "Play"}
+              </button>
+
+              <button
+                type="button"
+                className="cs-btn cs-btn-icon"
+                aria-label="Next tick"
+                disabled={selectedTick >= maxTick}
+                onClick={() => {
+                  setIsPlaying(false);
+                  selectTickWithMeasure(Math.min(maxTick, selectedTick + 1));
+                }}
+                title="Next tick (→)"
+              >
+                ›
+              </button>
+            </div>
+
+            <input
+              type="range"
+              min={minTick}
+              max={maxTick}
+              step={1}
+              value={selectedTick}
+              onChange={(e) => {
+                setIsPlaying(false);
+                selectTickWithMeasure(Number(e.target.value));
+              }}
+              aria-label="Timeline scrubber"
+              style={{ flex: 1, minWidth: "140px", cursor: "pointer" }}
+            />
+
+            <span
+              className="cs-mono"
+              style={{
+                fontWeight: 600,
+                fontSize: "12.5px",
+                color: "var(--text-primary)",
+                minWidth: "74px",
+                textAlign: "right",
+              }}
+            >
+              T{selectedTick} / T{maxTick}
+            </span>
+
+            {firstFailedNode && (
+              <button
+                type="button"
+                className="cs-btn"
+                style={{
+                  borderColor: "var(--danger-border)",
+                  color: "var(--danger)",
+                  background: "var(--danger-soft)",
+                }}
+                onClick={() => {
+                  setIsPlaying(false);
+                  selectTickWithMeasure(firstFailedNode.lamport_tick);
+                }}
+                title="Jump to blocked tick"
+              >
+                Jump to T{firstFailedNode.lamport_tick}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      <aside
-        data-testid="side-panel"
-        className="timeline-side-panel"
-      >
-        <div
-          role="tablist"
-          aria-label="Inspector panels"
-          style={{
-            display: "flex",
-            gap: "6px",
-            borderBottom: "1px solid #e2e8f0",
-            paddingBottom: "10px",
-          }}
-        >
+      {/* Right Side Inspector */}
+      <aside data-testid="side-panel" className="timeline-side-panel">
+        <div role="tablist" aria-label="Inspector panels" className="cs-tabs">
+          <div
+            className="cs-tab-slider"
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${activeTabIndex * 100}%)`,
+            }}
+          />
           {(
             [
               { id: "details", label: "Details" },
@@ -998,19 +1557,7 @@ export default function TimelineDag(props: TimelineDagProps) {
                 aria-label={tab.label}
                 data-testid={`tab-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
-                style={{
-                  flex: 1,
-                  padding: "6px 10px",
-                  borderRadius: "6px",
-                  border: isActive
-                    ? "1px solid #2563eb"
-                    : "1px solid #cbd5e1",
-                  backgroundColor: isActive ? "#2563eb" : "#ffffff",
-                  color: isActive ? "#ffffff" : "#334155",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className="cs-tab-btn"
               >
                 {tab.label}
               </button>
@@ -1018,118 +1565,229 @@ export default function TimelineDag(props: TimelineDagProps) {
           })}
         </div>
 
+        {/* Details Tab */}
         <div
           role="tabpanel"
           aria-label="Details"
+          className="cs-panel-body"
           style={{
             display: activeTab === "details" ? "flex" : "none",
-            flexDirection: "column",
-            gap: 16,
           }}
         >
           <ErrorBoundary panelName="Details">
-            <h2
-              style={{
-                fontSize: "16px",
-                fontWeight: 700,
-                margin: 0,
-                color: "#0f172a",
-              }}
-            >
-              Tick Details
-            </h2>
-
             <div
               style={{
                 display: "flex",
-                flexDirection: "column",
-                gap: 12,
-                fontSize: "14px",
-                color: "#1f2937",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
               }}
             >
-              <div>
-                <strong style={{ color: "#475569" }}>lamport_tick:</strong>{" "}
-                <span data-testid="lamport_tick">
+              <h2
+                style={{
+                  fontSize: "15px",
+                  fontWeight: 700,
+                  margin: 0,
+                  color: "var(--text-primary)",
+                }}
+              >
+                Tick Details
+              </h2>
+              {selectedNode && (
+                <span
+                  className={
+                    selectedNode.is_cached_cow
+                      ? "cs-badge"
+                      : selectedNode.gate_passed
+                      ? "cs-badge cs-badge-live"
+                      : "cs-badge cs-badge-danger"
+                  }
+                >
+                  {!selectedNode.gate_passed
+                    ? "Blocked"
+                    : selectedNode.is_cached_cow
+                    ? "CoW Cached"
+                    : "Executed"}
+                </span>
+              )}
+            </div>
+
+            <div className="cs-telemetry-grid">
+              <div className="cs-stat-tile">
+                <span className="cs-stat-label">Tick</span>
+                <span
+                  className="cs-stat-value cs-mono"
+                  data-testid="lamport_tick"
+                >
                   {selectedNode?.lamport_tick ?? selectedTick}
                 </span>
               </div>
 
-              <div>
-                <strong style={{ color: "#475569" }}>agent_id:</strong>{" "}
-                <span data-testid="agent_id">{selectedNode?.agent_id ?? ""}</span>
-              </div>
-
-              <div>
-                <strong style={{ color: "#475569" }}>state_hash:</strong>{" "}
-                <span
-                  data-testid="state_hash"
-                  style={{ fontFamily: "monospace" }}
-                >
-                  {selectedNode?.state_hash ?? snapshot?.state_hash ?? ""}
+              <div className="cs-stat-tile">
+                <span className="cs-stat-label">Agent</span>
+                <span className="cs-stat-value" data-testid="agent_id">
+                  {selectedNode?.agent_id ?? "—"}
                 </span>
               </div>
 
-              <div>
-                <strong style={{ color: "#475569" }}>token_cost:</strong>{" "}
-                <span data-testid="token_cost">
+              <div className="cs-stat-tile">
+                <span className="cs-stat-label">Token Cost</span>
+                <span
+                  className="cs-stat-value cs-mono"
+                  data-testid="token_cost"
+                >
                   {selectedNode?.token_cost !== undefined
                     ? selectedNode.token_cost
                     : ""}
                 </span>
               </div>
 
-              <div>
-                <strong style={{ color: "#475569" }}>gate_passed:</strong>{" "}
-                <span data-testid="gate_passed">
+              <div className="cs-stat-tile">
+                <span className="cs-stat-label">Gate Passed</span>
+                <span
+                  className="cs-stat-value cs-mono"
+                  data-testid="gate_passed"
+                  style={{
+                    color:
+                      selectedNode === undefined
+                        ? "var(--text-muted)"
+                        : selectedNode.gate_passed
+                        ? "var(--success)"
+                        : "var(--danger)",
+                  }}
+                >
                   {selectedNode !== undefined
                     ? String(selectedNode.gate_passed)
                     : ""}
                 </span>
               </div>
+            </div>
 
-              <div>
-                <strong style={{ color: "#475569" }}>llm_output:</strong>
-                <div
-                  data-testid="llm_output"
+            <div className="cs-card">
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <span className="cs-stat-label">State Hash</span>
+                <button
+                  type="button"
+                  className="cs-btn"
                   style={{
-                    marginTop: 6,
-                    padding: "10px",
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "6px",
-                    whiteSpace: "pre-wrap",
-                    fontSize: "13px",
-                    lineHeight: "1.4",
-                    color: snapshot ? "#0f172a" : "#64748b",
-                    fontStyle: snapshot ? "normal" : "italic",
+                    minHeight: "22px",
+                    padding: "1px 8px",
+                    fontSize: "11px",
                   }}
+                  onClick={handleCopyHash}
+                  disabled={!selectedNode?.state_hash && !snapshot?.state_hash}
                 >
-                  {snapshot
-                    ? snapshot.llm_output
-                    : `No snapshot available for tick T${selectedTick}.`}
+                  {copiedHash ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <code
+                data-testid="state_hash"
+                className="cs-mono"
+                style={{
+                  fontSize: "12px",
+                  color: "var(--text-primary)",
+                  wordBreak: "break-all",
+                }}
+              >
+                {selectedNode?.state_hash ?? snapshot?.state_hash ?? ""}
+              </code>
+            </div>
+
+            {snapshot?.prompt_input && (
+              <div className="cs-card">
+                <span className="cs-stat-label">Prompt Input</span>
+                <div className="cs-code-box" style={{ maxHeight: "105px" }}>
+                  {snapshot.prompt_input}
                 </div>
               </div>
-              {!selectedNode && (
-                <div
-                  data-testid="missing-node-message"
+            )}
+
+            <div className="cs-card">
+              <span className="cs-stat-label">LLM Output</span>
+              <div
+                data-testid="llm_output"
+                className="cs-code-box"
+                style={{
+                  color: snapshot ? "var(--text-primary)" : "var(--text-muted)",
+                  fontStyle: snapshot ? "normal" : "italic",
+                }}
+              >
+                {snapshot
+                  ? snapshot.llm_output
+                  : `No snapshot available for tick T${selectedTick}.`}
+              </div>
+            </div>
+
+            {snapshot?.memory_blob_json !== undefined && (
+              <details className="cs-card">
+                <summary
                   style={{
+                    cursor: "pointer",
                     fontSize: "12px",
-                    color: "#64748b",
-                    fontStyle: "italic",
+                    fontWeight: 600,
+                    color: "var(--text-secondary)",
                   }}
                 >
-                  No node recorded at tick T{selectedTick}.
-                </div>
-              )}
-            </div>
+                  Memory State (JSON)
+                </summary>
+                <pre
+                  className="cs-code-box cs-mono"
+                  style={{ marginTop: 6, fontSize: "11.5px" }}
+                >
+                  {JSON.stringify(snapshot.memory_blob_json, null, 2)}
+                </pre>
+              </details>
+            )}
+
+            {!selectedNode && (
+              <div
+                data-testid="missing-node-message"
+                style={{
+                  fontSize: "12px",
+                  color: "var(--text-muted)",
+                  fontStyle: "italic",
+                }}
+              >
+                No node recorded at tick T{selectedTick}.
+              </div>
+            )}
+
+            {selectedNode && (
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="cs-btn cs-btn-fork"
+                  style={{ flex: 1 }}
+                  onClick={() => setActiveTab("fork")}
+                >
+                  Fork at T{selectedTick}
+                </button>
+                <button
+                  type="button"
+                  className="cs-btn"
+                  style={{ flex: 1 }}
+                  onClick={handleCompareWithPrevious}
+                >
+                  Diff vs Prev
+                </button>
+              </div>
+            )}
           </ErrorBoundary>
         </div>
 
+        {/* Fork Tab */}
         <div
           role="tabpanel"
           aria-label="Fork"
-          style={{ display: activeTab === "fork" ? "block" : "none" }}
+          className="cs-panel-body"
+          style={{ display: activeTab === "fork" ? "flex" : "none" }}
         >
           <ErrorBoundary panelName="Fork">
             <ForkPanel
@@ -1138,15 +1796,17 @@ export default function TimelineDag(props: TimelineDagProps) {
               snapshots_by_tick={snapshotsByTick}
               selectedTick={selectedTick}
               locked_prng_seed={timeline.branch_info?.locked_prng_seed}
-              onForked={handleBranchChange}
+              onForked={handleForked}
             />
           </ErrorBoundary>
         </div>
 
+        {/* Diff Tab */}
         <div
           role="tabpanel"
           aria-label="Diff"
-          style={{ display: activeTab === "diff" ? "block" : "none" }}
+          className="cs-panel-body"
+          style={{ display: activeTab === "diff" ? "flex" : "none" }}
         >
           <ErrorBoundary panelName="Diff">
             <DiffInspector
@@ -1160,6 +1820,8 @@ export default function TimelineDag(props: TimelineDagProps) {
           </ErrorBoundary>
         </div>
       </aside>
+
+      <GuideModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
     </div>
   );
 }

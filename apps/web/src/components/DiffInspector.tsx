@@ -13,6 +13,7 @@ import {
   Rfc6902Patch,
 } from "@/lib/compareStates";
 import mockTimeline from "@/mocks/timeline.json";
+import { useColorScheme } from "@/components/useColorScheme";
 
 export interface DiffInspectorProps {
   timeline?: TimelineResponse;
@@ -151,6 +152,7 @@ export default function DiffInspector({
   leftStateHash,
   rightStateHash,
 }: DiffInspectorProps) {
+  const { resolvedTheme } = useColorScheme();
   const allNodes = useMemo(
     () => nodes ?? timeline?.nodes ?? (mockTimeline.nodes as TimelineNode[]),
     [nodes, timeline]
@@ -309,6 +311,31 @@ export default function DiffInspector({
     doCompareBlobs(lHash, rHash, lBlob, rBlob);
   };
 
+  const handleSwapSides = () => {
+    const nextL = rightTick;
+    const nextR = leftTick;
+    const nextLHash = overrideRightHash;
+    const nextRHash = overrideLeftHash;
+    setLeftTick(nextL);
+    setRightTick(nextR);
+    setOverrideLeftHash(nextLHash);
+    setOverrideRightHash(nextRHash);
+
+    const lHash =
+      nextLHash ?? getStateHash(nextL, snapshots, allNodes, primaryBranchId);
+    const rHash =
+      nextRHash ?? getStateHash(nextR, snapshots, allNodes, primaryBranchId);
+    const lBlob =
+      nextLHash !== undefined
+        ? getStateBlobByHash(nextLHash, snapshots, allNodes)
+        : getStateBlobByTick(nextL, snapshots);
+    const rBlob =
+      nextRHash !== undefined
+        ? getStateBlobByHash(nextRHash, snapshots, allNodes)
+        : getStateBlobByTick(nextR, snapshots);
+    doCompareBlobs(lHash, rHash, lBlob, rBlob);
+  };
+
   return (
     <div
       data-testid="diff-inspector"
@@ -316,8 +343,6 @@ export default function DiffInspector({
         display: "flex",
         flexDirection: "column",
         gap: 12,
-        borderTop: "1px solid #e2e8f0",
-        paddingTop: 16,
       }}
     >
       <div
@@ -330,10 +355,10 @@ export default function DiffInspector({
       >
         <h3
           style={{
-            fontSize: "16px",
+            fontSize: "15px",
             fontWeight: 700,
             margin: 0,
-            color: "#0f172a",
+            color: "var(--text-primary)",
           }}
         >
           Diff Inspector
@@ -341,34 +366,18 @@ export default function DiffInspector({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span
             data-testid="diff-source-badge"
-            style={{
-              fontSize: "11px",
-              fontWeight: 600,
-              padding: "2px 6px",
-              borderRadius: "9999px",
-              backgroundColor:
-                compareSource === "api" ? "#dcfce7" : "#f1f5f9",
-              color: compareSource === "api" ? "#166534" : "#475569",
-              border:
-                compareSource === "api"
-                  ? "1px solid #86efac"
-                  : "1px solid #cbd5e1",
-            }}
+            className={
+              compareSource === "api" ? "cs-badge cs-badge-live" : "cs-badge"
+            }
           >
             {compareSource === "api" ? "Live API" : "Offline"}
           </span>
           {diffMs !== null && (
             <span
               data-testid="diff-latency"
-              style={{
-                fontSize: "12px",
-                fontWeight: 600,
-                fontFamily: "monospace",
-                color: diffMs < 50 ? "#166534" : "#92400e",
-                backgroundColor: diffMs < 50 ? "#dcfce7" : "#fef3c7",
-                padding: "2px 6px",
-                borderRadius: "4px",
-              }}
+              className={`cs-badge cs-mono ${
+                diffMs < 50 ? "cs-badge-live" : "cs-badge-warn"
+              }`}
             >
               Diff: {diffMs.toFixed(1)} ms
             </span>
@@ -376,13 +385,16 @@ export default function DiffInspector({
         </div>
       </div>
 
-      {/* Two selects (left tick, right tick) listing branch ticks, plus Compare button */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
             <label
               htmlFor="diff-left-tick"
-              style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}
+              style={{
+                fontSize: "11.5px",
+                fontWeight: 600,
+                color: "var(--text-secondary)",
+              }}
             >
               Left Tick
             </label>
@@ -395,16 +407,8 @@ export default function DiffInspector({
                 setOverrideLeftHash(undefined);
                 setLeftTick(Number(e.target.value));
               }}
-              style={{
-                padding: "6px 8px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                backgroundColor: "#ffffff",
-                color: "#1f2937",
-                width: "100%",
-                boxSizing: "border-box",
-              }}
+              className="cs-select"
+              style={{ width: "100%" }}
             >
               {mainTicks.map((t) => (
                 <option key={`left-${t}`} value={t}>
@@ -414,10 +418,24 @@ export default function DiffInspector({
             </select>
           </div>
 
+          <button
+            type="button"
+            className="cs-btn cs-btn-icon"
+            onClick={handleSwapSides}
+            aria-label="Swap left and right ticks"
+            title="Swap sides"
+          >
+            ⇄
+          </button>
+
           <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
             <label
               htmlFor="diff-right-tick"
-              style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}
+              style={{
+                fontSize: "11.5px",
+                fontWeight: 600,
+                color: "var(--text-secondary)",
+              }}
             >
               Right Tick
             </label>
@@ -430,16 +448,8 @@ export default function DiffInspector({
                 setOverrideRightHash(undefined);
                 setRightTick(Number(e.target.value));
               }}
-              style={{
-                padding: "6px 8px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                backgroundColor: "#ffffff",
-                color: "#1f2937",
-                width: "100%",
-                boxSizing: "border-box",
-              }}
+              className="cs-select"
+              style={{ width: "100%" }}
             >
               {mainTicks.map((t) => (
                 <option key={`right-${t}`} value={t}>
@@ -456,42 +466,31 @@ export default function DiffInspector({
           disabled={isLoading}
           aria-label="Compare"
           data-testid="diff-compare-button"
-          style={{
-            padding: "8px 14px",
-            backgroundColor: "#2563eb",
-            color: "#ffffff",
-            border: "none",
-            borderRadius: "6px",
-            fontSize: "13px",
-            fontWeight: 600,
-            cursor: isLoading ? "not-allowed" : "pointer",
-            opacity: isLoading ? 0.7 : 1,
-            width: "100%",
-          }}
+          className="cs-btn cs-btn-primary"
+          style={{ width: "100%", minHeight: "34px" }}
         >
           {isLoading ? "Comparing..." : "Compare"}
         </button>
+
         {isLoading && (
           <div
             data-testid="diff-loading"
             style={{
               fontSize: "12px",
-              color: "#475569",
+              color: "var(--text-secondary)",
               fontWeight: 500,
             }}
           >
             Comparing snapshots...
           </div>
         )}
+
         {compareError && (
           <div
             role="alert"
             data-testid="diff-error"
-            style={{
-              fontSize: "13px",
-              color: "#dc2626",
-              fontWeight: 500,
-            }}
+            className="cs-badge cs-badge-danger"
+            style={{ padding: "8px 10px", borderRadius: "7px" }}
           >
             {compareError}
           </div>
@@ -499,22 +498,23 @@ export default function DiffInspector({
       </div>
 
       {/* Monaco DiffEditor showing two snapshots' memory_blob_json side by side */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <strong style={{ fontSize: "13px", color: "#475569" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+        <strong style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
           State Snapshot Diff (memory_blob_json):
         </strong>
         <div
           data-testid="diff-editor-container"
           style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: "6px",
+            border: "1px solid var(--border-strong)",
+            borderRadius: "7px",
             overflow: "hidden",
-            height: "180px",
-            backgroundColor: "#ffffff",
+            height: "190px",
+            backgroundColor: "var(--bg-surface)",
           }}
         >
           <DiffEditor
-            height="180px"
+            height="190px"
+            theme={resolvedTheme === "dark" ? "vs-dark" : "light"}
             language="json"
             original={comparedLeftText}
             modified={comparedRightText}
@@ -532,9 +532,9 @@ export default function DiffInspector({
         </div>
       </div>
 
-      {/* Patch list below it: op, path, old_value, new_value */}
+      {/* Patch list */}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <strong style={{ fontSize: "13px", color: "#475569" }}>
+        <strong style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
           RFC 6902 Patches ({patches.length}):
         </strong>
         <div
@@ -542,8 +542,8 @@ export default function DiffInspector({
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: 8,
-            maxHeight: "220px",
+            gap: 6,
+            maxHeight: "225px",
             overflowY: "auto",
           }}
         >
@@ -552,7 +552,7 @@ export default function DiffInspector({
               data-testid="empty-patches"
               style={{
                 fontSize: "12px",
-                color: "#64748b",
+                color: "var(--text-muted)",
                 fontStyle: "italic",
                 padding: "4px 0",
               }}
@@ -564,75 +564,74 @@ export default function DiffInspector({
               <div
                 key={`${patch.op}-${patch.path}-${idx}`}
                 data-testid="patch-item"
-                style={{
-                  padding: "8px 10px",
-                  backgroundColor: "#ffffff",
-                  border: "1px solid #cbd5e1",
-                  borderRadius: "6px",
-                  fontSize: "12px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-                }}
+                className="cs-patch-card"
+                style={{ animationDelay: `${Math.min(idx * 30, 210)}ms` }}
               >
-                <div>
-                  <strong style={{ color: "#475569" }}>op:</strong>{" "}
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span
                     data-testid="patch-op"
+                    className={
+                      patch.op === "add"
+                        ? "cs-badge cs-badge-live"
+                        : patch.op === "remove"
+                        ? "cs-badge cs-badge-danger"
+                        : "cs-badge cs-badge-cache"
+                    }
                     style={{
-                      fontWeight: 600,
-                      color:
-                        patch.op === "add"
-                          ? "#16a34a"
-                          : patch.op === "remove"
-                          ? "#dc2626"
-                          : "#2563eb",
+                      textTransform: "uppercase",
+                      fontSize: "10px",
+                      padding: "1px 5px",
                     }}
                   >
                     {patch.op}
                   </span>
-                </div>
-                <div>
-                  <strong style={{ color: "#475569" }}>path:</strong>{" "}
                   <code
                     data-testid="patch-path"
+                    className="cs-mono"
                     style={{
-                      backgroundColor: "#f1f5f9",
-                      padding: "1px 4px",
-                      borderRadius: "3px",
-                      fontFamily: "monospace",
+                      backgroundColor: "var(--bg-muted)",
+                      padding: "1px 5px",
+                      borderRadius: "4px",
                       fontSize: "11px",
+                      color: "var(--text-primary)",
                     }}
                   >
                     {patch.path}
                   </code>
                 </div>
-                <div>
-                  <strong style={{ color: "#475569" }}>old_value:</strong>{" "}
-                  <span
-                    data-testid="patch-old-value"
-                    style={{ fontFamily: "monospace", fontSize: "11px" }}
-                  >
-                    {patch.old_value !== undefined
-                      ? typeof patch.old_value === "object"
-                        ? JSON.stringify(patch.old_value)
-                        : String(patch.old_value)
-                      : ""}
-                  </span>
-                </div>
-                <div>
-                  <strong style={{ color: "#475569" }}>new_value:</strong>{" "}
-                  <span
-                    data-testid="patch-new-value"
-                    style={{ fontFamily: "monospace", fontSize: "11px" }}
-                  >
-                    {patch.new_value !== undefined
-                      ? typeof patch.new_value === "object"
-                        ? JSON.stringify(patch.new_value)
-                        : String(patch.new_value)
-                      : ""}
-                  </span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <div>
+                    <strong style={{ color: "var(--text-muted)" }}>
+                      old_value:
+                    </strong>{" "}
+                    <span
+                      data-testid="patch-old-value"
+                      className="cs-mono"
+                      style={{ fontSize: "11px", color: "var(--danger)" }}
+                    >
+                      {patch.old_value !== undefined
+                        ? typeof patch.old_value === "object"
+                          ? JSON.stringify(patch.old_value)
+                          : String(patch.old_value)
+                        : ""}
+                    </span>
+                  </div>
+                  <div>
+                    <strong style={{ color: "var(--text-muted)" }}>
+                      new_value:
+                    </strong>{" "}
+                    <span
+                      data-testid="patch-new-value"
+                      className="cs-mono"
+                      style={{ fontSize: "11px", color: "var(--success)" }}
+                    >
+                      {patch.new_value !== undefined
+                        ? typeof patch.new_value === "object"
+                          ? JSON.stringify(patch.new_value)
+                          : String(patch.new_value)
+                        : ""}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))
@@ -640,15 +639,11 @@ export default function DiffInspector({
         </div>
       </div>
 
-      {/* Semantic drift gauge: a horizontal bar filled to distance, or "Distance unavailable" */}
+      {/* Semantic drift gauge */}
       <div
         data-testid="semantic-drift-gauge"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 6,
-          marginTop: 4,
-        }}
+        className="cs-card"
+        style={{ gap: 7 }}
       >
         <div
           style={{
@@ -657,56 +652,68 @@ export default function DiffInspector({
             alignItems: "center",
           }}
         >
-          <strong style={{ fontSize: "13px", color: "#475569" }}>
-            Semantic Drift:
+          <strong style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+            Semantic Drift
           </strong>
           <span
             data-testid="semantic-drift-label"
+            className="cs-mono"
             style={{
-              fontSize: "13px",
+              fontSize: "12px",
               fontWeight: 700,
-              fontFamily: "monospace",
-              color: distance === null ? "#64748b" : "#0f172a",
+              color:
+                distance === null
+                  ? "var(--text-muted)"
+                  : distance > 0.7
+                  ? "var(--danger)"
+                  : distance > 0.3
+                  ? "var(--warning)"
+                  : "var(--accent)",
             }}
           >
             {distance === null ? "Distance unavailable" : distance.toFixed(2)}
           </span>
         </div>
+
         <div
           role="progressbar"
           aria-label="Semantic drift gauge"
           aria-valuenow={distance ?? 0}
           aria-valuemin={0}
           aria-valuemax={1}
-          style={{
-            width: "100%",
-            height: "10px",
-            backgroundColor: "#e2e8f0",
-            borderRadius: "9999px",
-            overflow: "hidden",
-            boxSizing: "border-box",
-          }}
+          className="cs-drift-track"
         >
           <div
             data-testid="semantic-drift-bar"
+            className="cs-drift-fill"
             style={{
-              height: "100%",
               width:
                 distance === null
                   ? "0%"
                   : `${Math.min(100, Math.max(0, distance * 100))}%`,
               backgroundColor:
                 distance === null
-                  ? "#94a3b8"
+                  ? "var(--text-muted)"
                   : distance > 0.7
-                  ? "#ef4444"
+                  ? "var(--danger)"
                   : distance > 0.3
-                  ? "#f59e0b"
-                  : "#2563eb",
-              borderRadius: "9999px",
-              transition: "width 0.3s ease",
+                  ? "var(--warning)"
+                  : "var(--accent)",
             }}
           />
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            fontSize: "10.5px",
+            color: "var(--text-muted)",
+          }}
+        >
+          <span>0.00 Identical</span>
+          <span>0.50 Moderate</span>
+          <span>1.00 Divergent</span>
         </div>
       </div>
     </div>
