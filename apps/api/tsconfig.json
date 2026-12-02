@@ -42,5 +42,5 @@
     "skipLibCheck": true,
   },
   "include": ["src", "scripts", "prisma", "prisma.config.ts"],
-  "exclude": ["node_modules", "web", "generated"]
+  "exclude": ["node_modules", "generated"]
 }

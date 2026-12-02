@@ -17,7 +17,7 @@ import type { TimelineResponse } from "../src/types/timeline";
 
 const webRoot = path.basename(process.cwd()) === "web"
   ? process.cwd()
-  : path.resolve(process.cwd(), "web");
+  : path.resolve(process.cwd(), "apps/web");
 const demoFixturePath = path.resolve(
   webRoot,
   "public/samples/demo.chronosync.json"
