@@ -1,37 +1,26 @@
 {
   "name": "chronosync",
   "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
   "scripts": {
-    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\"",
-    "test:e2e": "tsx scripts/run-e2e.ts",
-    "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
-    "generate": "prisma generate",
-    "typecheck": "tsc --noEmit",
-    "seed": "tsx prisma/seed.ts",
-    "check": "tsx scripts/check-kpis.ts",
-    "postinstall": "prisma generate",
-    "migrate": "prisma migrate deploy",
-    "db:reset": "prisma migrate reset --force",
-    "db:fresh": "npm run db:reset && npm run seed"
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "start:api": "npm --workspace=apps/api start",
+    "start:web": "npm --workspace=apps/web start",
+    "build": "npm --workspace=apps/web run build",
+    "typecheck": "npm --workspace=apps/api run typecheck && npm --workspace=apps/web run typecheck",
+    "test:api": "npm --workspace=apps/api test",
+    "test:e2e": "npm --workspace=apps/api run test:e2e",
+    "test:interceptor": "pytest packages/interceptor",
+    "generate": "npm --workspace=apps/api run generate",
+    "migrate": "npm --workspace=apps/api run migrate",
+    "seed": "npm --workspace=apps/api run seed",
+    "check": "npm --workspace=apps/api run check"
   },
   "keywords": [],
-  "license": "ISC",
-  "type": "module",
-  "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
-    "dotenv": "^18.0.9",
-    "express": "^5.3.0",
-    "pg": "^8.23.1",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.6",
-    "@types/pg": "^8.23.1",
-    "prisma": "^7.10.1",
-    "tsx": "^4.23.15",
-    "typescript": "^6.0.3"
-  }
+  "license": "ISC"
 }
