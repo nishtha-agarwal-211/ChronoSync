@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { app } from "../src/app.js";
 import { prisma } from "../src/db.js";
 
 function runPythonE2E(apiUrl: string): Promise<string> {
+  const interceptorRoot = path.resolve(import.meta.dirname, "../../../packages/interceptor");
   return new Promise((resolve, reject) => {
     const child = spawn(
       "python3",
       ["-m", "interceptor.examples.live_e2e", "--api-url", apiUrl],
       {
-        env: { ...process.env, PYTHONPATH: "." },
+        env: { ...process.env, PYTHONPATH: interceptorRoot },
         stdio: ["ignore", "pipe", "pipe"],
       },
     );

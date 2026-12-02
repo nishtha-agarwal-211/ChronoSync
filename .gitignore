@@ -11,6 +11,11 @@ node_modules/
 prisma/*.db
 prisma/*.db-journal
 generated/
+apps/api/generated/
+
+# Next.js
+apps/web/.next/
+apps/web/out/
 
 # Build files
 dist/
